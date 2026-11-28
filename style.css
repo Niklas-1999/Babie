@@ -624,7 +624,8 @@ h2 { font-size: 32px; margin-bottom: 8px; }
 
 /* ---------- Title: name field ---------- */
 .title-menu {
-  position: absolute; left: 50%; top: 56%; transform: translateX(-50%);
+  /* centred with margin, not transform: the pop-in animation animates transform */
+  position: absolute; left: 0; right: 0; margin: 0 auto; top: 56%;
   width: min(340px, calc(100vw - 40px));
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   opacity: 0; pointer-events: none;
@@ -679,7 +680,7 @@ h2 { font-size: 32px; margin-bottom: 8px; }
   box-shadow: inset 0 0 0 1.5px #b8860b;
 }
 .hub-menu {
-  position: absolute; left: 50%; top: 31%; transform: translateX(-50%);
+  position: absolute; left: 0; right: 0; margin: 0 auto; top: 31%;   /* not transform: see .title-menu */
   width: min(360px, calc(100vw - 40px));
   display: flex; flex-direction: column; align-items: center; gap: 12px;
   animation: pop-in 0.45s cubic-bezier(.2, .9, .3, 1.3);
@@ -1181,7 +1182,7 @@ h2 { font-size: 32px; margin-bottom: 8px; }
 /* ---------- the calendar ---------- */
 [data-theme="christmas"] .xm-calendar {
   display: flex !important; flex-direction: column;
-  position: absolute; left: 50%; transform: translateX(-50%);
+  position: absolute; left: 0; right: 0; margin: 0 auto;   /* not transform: see .title-menu */
   top: calc(19.5vh + var(--safe-top)); bottom: calc(10px + var(--safe-bottom));
   width: min(calc(100vw - 20px), 520px);
   padding: 22px 10px 10px; border-radius: 22px;
