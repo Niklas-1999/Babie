@@ -75,6 +75,27 @@
     const r = (a, b) => a + Math.random() * (b - a);
 
     return {
+      // --- Christmas minigames ---
+      hop() {
+        if (!ready() || !throttle('hop', 0.06)) return;
+        tone(r(420, 480), 0.1, { type: 'sine', to: r(820, 900), vol: 0.07 });
+      },
+      drop() {
+        if (!ready() || !throttle('drop', 0.08)) return;
+        tone(900, 0.14, { type: 'triangle', to: 380, vol: 0.16 });
+        tone(1568, 0.12, { type: 'sine', vol: 0.06, delay: 0.03 });
+        tone(2093, 0.1, { type: 'sine', vol: 0.04, delay: 0.07 });
+      },
+      snowHit() {
+        if (!ready() || !throttle('snowHit', 0.05)) return;
+        hiss(0.16, { freq: 1100, to: 280, q: 0.7, vol: 0.32, filter: 'lowpass' });
+        tone(170, 0.12, { type: 'sine', to: 70, vol: 0.22 });
+      },
+      shatter() {
+        if (!ready() || !throttle('shatter', 0.08)) return;
+        hiss(0.3, { freq: 4500, q: 0.6, vol: 0.2, filter: 'highpass' });
+        for (let i = 0; i < 6; i++) tone(r(2300, 4400), 0.14, { type: 'sine', vol: 0.05, delay: i * 0.025 });
+      },
       // --- Halloween minigames ---
       whoosh() {
         if (!ready() || !throttle('whoosh', 0.06)) return;

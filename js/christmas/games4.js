@@ -11,11 +11,13 @@
       const { ctx, art } = env;
       const GOAL = 6, AMP = 0.85;
       let hits = 0, phase = 0, lastPass = -1, flash = 0;
-      const speed = () => 2.0 + hits * 0.12;
+      const speed = () => 2.0 + hits * 0.4;
       const pivot = () => [env.w / 2, env.top + 30];
       const len = () => Math.min(env.h * 0.42, env.w * 0.75);
+      const cat = env.hopper(() => [env.w * 0.16, env.h * 0.95], { size: () => env.u * 15, silent: true });
+      const bellAt = () => { const [px, py] = pivot(), a = Math.sin(phase) * AMP, L = len(); return [px + Math.sin(a) * L, py + Math.cos(a) * L + env.u * 6]; };
       return {
-        update(dt) { phase += speed() * dt; flash = Math.max(0, flash - dt * 2); env.progress(hits, GOAL); },
+        update(dt) { cat.update(dt); phase += speed() * dt; flash = Math.max(0, flash - dt * 2); env.progress(hits, GOAL); },
         render() {
           art.room(ctx, env.w, env.h, env.t, 0.88);
           const [px, py] = pivot(), L = len();
@@ -31,9 +33,11 @@
           ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(bx, by); ctx.stroke();
           ctx.fillStyle = '#c9a227'; ctx.beginPath(); ctx.arc(px, py, 7, 0, TAU); ctx.fill();
           art.bell(ctx, bx, by + env.u * 6, env.u * 15, -a, '#ffc93c');
-          env.drawCat('sitting', env.w * 0.16, env.h * 0.95, env.u * 15);
+          cat.draw();
         },
         down() {
+          const [bx, by] = bellAt();
+          cat.jumpTo(bx, by, { body: true, wait: 0.05, dur: 0.2 });
           const a = Math.sin(phase) * AMP;
           const pass = Math.round(phase / Math.PI);
           if (Math.abs(a) < 0.2 && pass !== lastPass) {
@@ -65,14 +69,14 @@
           left -= dt; inv = Math.max(0, inv - dt);
           spawnT -= dt;
           if (spawnT <= 0) {
-            spawnT = rand(0.55, 0.9);
-            const near = Math.random() < 0.4;
-            ices.push({ x: near ? cat.x + rand(-40, 40) : rand(30, env.w - 30), y: eave(), vy: 0, warn: 0.75, len: env.u * rand(8, 12) });
+            spawnT = rand(0.13, 0.24);
+            const near = Math.random() < 0.3;
+            ices.push({ x: near ? cat.x + rand(-40, 40) : rand(20, env.w - 20), y: eave(), vy: 120, warn: 0.5, len: env.u * rand(8, 12) });
           }
           const ch = env.u * 18;
           for (const ic of ices) {
             if (ic.warn > 0) { ic.warn -= dt; continue; }
-            ic.vy += 1100 * dt; ic.y += ic.vy * dt;
+            ic.vy += 2300 * dt; ic.y += ic.vy * dt;
             if (!ic.hit && inv <= 0 && Math.abs(ic.x - cat.x) < ch * 0.4 && ic.y + ic.len > cat.y - ch * 0.8 && ic.y < cat.y) {
               ic.hit = true; lives--; inv = 1.1; env.sfx.hurt(); env.shake(6);
               env.burst(ic.x, ic.y + ic.len, 10, '#bfe9ff', 160);
@@ -104,19 +108,33 @@
     },
   };
 
-  // 21 · Cocoa Pour: hold to pour, let go when the cocoa is in the green band (3 mugs)
+  // 21 · Cocoa Pour: hold to let the cat tip the pot, let go when the cocoa is in the green band (3 mugs)
   XM.games[21] = {
     icon: '☕',
     make(env) {
       const { ctx, art } = env;
       const GOAL = 3, LOW = 0.7, HIGH = 0.88;
-      let mugs = 0, fill = 0, pouring = false, spill = 0, done = 0;
+      let mugs = 0, fill = 0, pouring = false, spill = 0, done = 0, tilt = 0, push = 0;
       const mug = () => { const ms = Math.min(env.u * 34, env.w * 0.42); return [env.w / 2, env.h * 0.8 - ms * 0.52, ms]; };
+      // the pot sits on a shelf, top left of the mug; it tips over its bottom right corner
+      const pot = () => { const [mx, , ms] = mug(); return { x: mx - ms * 0.6, y: env.top + ms * 0.45, s: ms }; };
+      const catH = () => env.u * 15;
+      const spoutTip = () => {
+        const P = pot(), s = P.s;
+        const px = P.x + s * 0.25, py = P.y + s * 0.25;          // pivot
+        const dx = s * 0.25, dy = -s * 0.5;                     // tip relative to pivot
+        const c = Math.cos(tilt), sn = Math.sin(tilt);
+        return [px + dx * c - dy * sn, py + dx * sn + dy * c];
+      };
+      const flowing = () => pouring && done <= 0 && tilt > 0.45;
       return {
         update(dt) {
           spill = Math.max(0, spill - dt);
           done = Math.max(0, done - dt);
-          if (pouring && done <= 0) {
+          const want = pouring && done <= 0 ? 0.8 : 0;
+          tilt += (want - tilt) * Math.min(1, dt * 12);
+          push += ((pouring && done <= 0 ? 1 : 0) - push) * Math.min(1, dt * 16);
+          if (flowing()) {
             fill += (0.3 + mugs * 0.05) * dt;
             if (fill > 1.02) { pouring = false; fill = 0; spill = 0.8; env.sfx.splash(); env.say(env.tr('xm.oops'), '#ffb3c7'); }
           }
@@ -126,28 +144,48 @@
           const fy = art.room(ctx, env.w, env.h, env.t, 0.8);
           ctx.fillStyle = '#8a5a2b'; ctx.fillRect(0, fy - 4, env.w, 10);
           const [mx, my, ms] = mug();
+          const P = pot(), shelfY = P.y + ms * 0.25;
+          // shelf with brackets
+          const shelfR = P.x + ms * 0.32;
+          ctx.fillStyle = '#5a3418';
+          for (const bx of [shelfR * 0.25, shelfR * 0.75]) { ctx.beginPath(); ctx.moveTo(bx - 4, shelfY); ctx.lineTo(bx + 4, shelfY); ctx.lineTo(bx - 4, shelfY + ms * 0.18); ctx.closePath(); ctx.fill(); }
+          ctx.fillStyle = '#8a5a2b'; art.rr(ctx, -10, shelfY, shelfR + 10, 9, 3); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(0, shelfY, shelfR, 2);
+          // the cat pushes the pot over
+          const h = catH();
+          const cx = P.x - ms * 0.35 - h * 0.62 + push * h * 0.22;
+          if (push > 0.3) env.drawCat('jump', cx, shelfY + 1, h, { rot: 0.18 * push });
+          else env.drawCat('idle', cx, shelfY + 1, h);
           // pot
-          const tilt = pouring ? 0.6 : 0.1;
-          ctx.save(); ctx.translate(mx - ms * 0.35, env.top + ms * 0.45); ctx.rotate(tilt);
+          ctx.save(); ctx.translate(P.x + ms * 0.25, P.y + ms * 0.25); ctx.rotate(tilt); ctx.translate(-ms * 0.25, -ms * 0.25);
           ctx.fillStyle = '#b8bcc6'; art.rr(ctx, -ms * 0.35, -ms * 0.25, ms * 0.6, ms * 0.5, 10); ctx.fill();
           ctx.fillStyle = '#8f949f'; ctx.beginPath(); ctx.moveTo(ms * 0.25, -ms * 0.15); ctx.lineTo(ms * 0.5, -ms * 0.25); ctx.lineTo(ms * 0.25, 0); ctx.fill();
+          ctx.strokeStyle = '#8f949f'; ctx.lineWidth = ms * 0.05;
+          ctx.beginPath(); ctx.arc(-ms * 0.35, 0, ms * 0.12, Math.PI * 0.5, Math.PI * 1.5); ctx.stroke();
+          ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(-ms * 0.28, -ms * 0.2, ms * 0.08, ms * 0.36);
           ctx.restore();
-          if (pouring && done <= 0) {
+          if (flowing()) {
+            const [tx, ty] = spoutTip();
             ctx.strokeStyle = '#5a321e'; ctx.lineWidth = env.u * 2.2; ctx.lineCap = 'round';
-            ctx.beginPath(); ctx.moveTo(mx - ms * 0.05, env.top + ms * 0.4); ctx.quadraticCurveTo(mx, my - ms * 0.6, mx, my - ms * 0.35); ctx.stroke();
+            const ex = Math.max(mx - ms * 0.3, Math.min(mx + ms * 0.3, tx + ms * 0.04)), ey = my - ms * 0.3;
+            ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo(tx + ms * 0.06, ty + (ey - ty) * 0.25, ex, ey); ctx.stroke();
           }
           art.mug(ctx, mx, my, ms, fill);
-          // green band showing where to stop
+          // gauge on the left of the mug (the handle is on the right)
           const top = my - ms * 0.38, bottom = my + ms * 0.42;
           const y1 = bottom - (bottom - top) * HIGH, y2 = bottom - (bottom - top) * LOW;
-          ctx.fillStyle = 'rgba(120,230,140,0.85)'; ctx.fillRect(mx + ms * 0.62, y1, 10, y2 - y1);
-          ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(mx + ms * 0.62, top, 10, bottom - top);
-          ctx.fillStyle = 'rgba(120,230,140,0.95)'; ctx.fillRect(mx + ms * 0.62, y1, 10, y2 - y1);
+          const gx = mx - ms * 0.62 - 14, gw = 14;
+          ctx.fillStyle = 'rgba(20,10,10,0.35)'; art.rr(ctx, gx - 3, top - 3, gw + 6, bottom - top + 6, 7); ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.55)'; art.rr(ctx, gx, top, gw, bottom - top, 5); ctx.fill();
+          ctx.fillStyle = 'rgba(90,210,120,0.95)'; ctx.fillRect(gx, y1, gw, y2 - y1);
+          // arrow at the current level
+          const ly = bottom - (bottom - top) * Math.min(1.05, fill);
+          ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(gx - 3, ly); ctx.lineTo(gx - 13, ly - 7); ctx.lineTo(gx - 13, ly + 7); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = '#5a321e'; ctx.lineWidth = 2; ctx.stroke();
           if (done > 0) for (let i = 0; i < 4; i++) { ctx.fillStyle = '#fff'; art.rr(ctx, mx - ms * 0.25 + i * ms * 0.14, top - 4 - (i % 2) * 6, ms * 0.12, ms * 0.1, 4); ctx.fill(); }
           if (spill > 0) { ctx.fillStyle = `rgba(90,50,30,${spill})`; ctx.beginPath(); ctx.ellipse(mx, fy + 4, ms * 0.8, 8, 0, 0, TAU); ctx.fill(); }
-          env.drawCat('sitting', env.w * 0.83, fy + 4, env.u * 16);
         },
-        down() { if (done <= 0) { pouring = true; env.sfx.splash(); } },
+        down() { if (done <= 0) { pouring = true; env.sfx.hop(); setTimeout(() => { if (pouring) env.sfx.splash(); }, 120); } },
         up() {
           if (!pouring) return;
           pouring = false;
@@ -167,7 +205,7 @@
     icon: '⭐',
     make(env) {
       const { ctx, art } = env;
-      let next = 0, bad = -1, badT = 0, glow = 0;
+      let next = 0, reached = 0, bad = -1, badT = 0, glow = 0, winT = -1;
       const pts = () => {
         const cx = env.w / 2, cy = env.h * 0.52, R = Math.min(env.w * 0.4, (env.h - env.top - 80) * 0.42);
         const out = [];
@@ -178,20 +216,27 @@
         }
         return out;
       };
+      const cat = env.hopper(() => [env.w * 0.85, env.h * 0.97], { size: () => env.u * 12 });
       return {
-        update(dt) { badT = Math.max(0, badT - dt); if (next >= 10) glow = Math.min(1, glow + dt * 2); env.progress(next, 10); },
+        update(dt) { cat.update(dt); if (winT > 0) { winT -= dt; if (winT <= 0) env.win(); } badT = Math.max(0, badT - dt); if (reached >= 10) glow = Math.min(1, glow + dt * 2); env.progress(reached, 10); },
         render() {
           art.night(ctx, env.w, env.h, env.t, 0.95);
           const P = pts();
-          if (next >= 10) {
+          if (reached >= 10) {
             ctx.beginPath(); P.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
             ctx.fillStyle = `rgba(255,224,102,${glow})`; ctx.fill();
           }
           ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
           ctx.beginPath();
-          for (let i = 0; i < next; i++) (i ? ctx.lineTo(P[i][0], P[i][1]) : ctx.moveTo(P[i][0], P[i][1]));
-          if (next >= 10) ctx.closePath();
+          for (let i = 0; i < reached; i++) (i ? ctx.lineTo(P[i][0], P[i][1]) : ctx.moveTo(P[i][0], P[i][1]));
+          // the cat draws the line while it hops to the next dot
+          if (reached > 0 && reached < 10 && cat.busy) {
+            const a = P[reached - 1], b = P[reached], u = cat.u;
+            ctx.lineTo(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u);
+          }
+          if (reached >= 10) ctx.closePath();
           ctx.stroke();
+          cat.draw();
           P.forEach(([x, y], i) => {
             const isNext = i === next;
             const dx = i === bad && badT > 0 ? Math.sin(badT * 40) * 5 : 0;
@@ -201,7 +246,6 @@
             ctx.fillStyle = '#1d3561'; ctx.font = `700 ${Math.round(r * 1.1)}px Fredoka, sans-serif`;
             ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), x + dx, y + 1);
           });
-          env.drawCat('sitting', env.w * 0.85, env.h * 0.97, env.u * 14);
         },
         down(x, y) {
           if (next >= 10) return;
@@ -209,8 +253,13 @@
           for (let i = 0; i < 10; i++) {
             if (Math.hypot(x - P[i][0], y - P[i][1]) > Math.max(env.u * 8, 26)) continue;
             if (i === next) {
-              next++; env.sfx.note(440 * Math.pow(2, next / 8)); env.sparkle(P[i][0], P[i][1], '#ffe066');
-              if (next >= 10) setTimeout(() => env.win(), 500);
+              next++;
+              cat.jumpTo(P[i][0], P[i][1] + env.u * 3, { then: 'stay', onLand: () => {
+                reached = i + 1;
+                const Q = pts();
+                env.sfx.note(440 * Math.pow(2, reached / 8)); env.sparkle(Q[i][0], Q[i][1], '#ffe066');
+                if (reached >= 10) winT = 0.5;
+              } });
             } else if (i > next) { bad = i; badT = 0.4; env.sfx.rattle(); }
             return;
           }
@@ -219,33 +268,50 @@
     },
   };
 
-  // 23 · Gift Sorting: red gifts into the left sack, green gifts into the right one (10)
+  // 23 · Gift Sorting: red gifts into the left sack, green gifts into the right one (10).
+  // The cat waits in the middle, the gift lands on its back and it hops over to the sack with it.
   XM.games[23] = {
     icon: '🎀',
     make(env) {
       const { ctx, art } = env;
       const GOAL = 10;
-      let sorted = 0, gift = null, flying = [], wrongT = 0;
-      function next() { gift = { red: Math.random() < 0.5, y: -40, t: 0 }; }
+      let sorted = 0, gift = null, held = null, flying = [], wrongT = 0;
+      const floor = () => env.h * 0.86;
+      const catH = () => Math.min(env.u * 18, env.h * 0.16);
+      const gs = () => Math.min(env.u * 14, env.w * 0.2);
+      const cat = env.hopper(() => [env.w / 2, floor() + 2], { size: catH, homePose: 'idle', speed: 0.8 });
+      const restY = () => floor() - catH() * 0.95 - gs() * 0.4;
+      // where a carried gift rides: on the cat's back
+      const onBack = () => [cat.x - cat.facing * catH() * 0.08, cat.y - catH() * 0.95 - gs() * 0.4];
+      function next() { gift = { red: Math.random() < 0.5, y: env.top - 30 }; }
       next();
-      const sackPos = (side) => [side < 0 ? env.w * 0.18 : env.w * 0.82, env.h * 0.72, Math.min(env.u * 26, env.w * 0.3)];
-      const center = () => [env.w / 2, env.h * 0.5];
+      const sackPos = (side) => { const s = Math.min(env.u * 26, env.w * 0.3); return [side < 0 ? env.w * 0.17 : env.w * 0.83, floor() - s * 0.5, s]; };
       function send(side) {
-        if (!gift || gift.y < center()[1] - 5 || wrongT > 0) return;
+        if (!gift || gift.y < restY() - 2 || wrongT > 0) return;
         const ok = (side < 0) === gift.red;
-        if (ok) {
-          const [sx, sy] = sackPos(side);
-          flying.push({ red: gift.red, x: center()[0], y: center()[1], tx: sx, ty: sy - env.u * 10, t: 0 });
-          sorted++; env.sfx.pick(); gift = null;
-          if (sorted >= GOAL) env.win(); else setTimeout(next, 150);
-        } else { wrongT = 0.45; env.sfx.hurt(); env.shake(3); }
+        if (!ok) { wrongT = 0.35; env.sfx.hurt(); env.shake(3); return; }
+        const g = gift;
+        gift = null; held = g;
+        sorted++;
+        const n = sorted;
+        const [sx, sy, ss] = sackPos(side);
+        cat.jumpTo(sx, sy - ss * 0.3, { wait: 0.04, onLand: () => {
+          held = null;
+          const [bx, by] = onBack();
+          const [tx, ty] = sackPos(side);
+          flying.push({ red: g.red, x: bx, y: by, tx, ty: ty - ss * 0.1, t: 0 });
+          env.sfx.pick();
+          if (n >= GOAL) env.win();
+        } });
+        if (sorted < GOAL) next();
       }
       let swipe = null;
       return {
         update(dt) {
+          cat.update(dt);
           wrongT = Math.max(0, wrongT - dt);
-          if (gift) { const cy = center()[1]; gift.y = Math.min(cy, gift.y + 700 * dt); }
-          for (const f of flying) f.t += dt / 0.3;
+          if (gift) gift.y = Math.min(restY(), gift.y + 2600 * dt);
+          for (const f of flying) f.t += dt / 0.14;
           flying = flying.filter((f) => { if (f.t >= 1) { env.sparkle(f.tx, f.ty, f.red ? '#ff6b6b' : '#7ee07e'); return false; } return true; });
           env.progress(sorted, GOAL);
         },
@@ -259,17 +325,17 @@
             ctx.fillStyle = '#fff'; ctx.font = `700 ${Math.round(s * 0.2)}px Fredoka, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             ctx.fillText(side < 0 ? '←' : '→', x, y + s * 0.11);
           }
-          const gs = Math.min(env.u * 18, env.w * 0.24);
-          if (gift) {
-            const [cx] = center();
-            const dx = wrongT > 0 ? Math.sin(wrongT * 40) * 8 : 0;
-            art.gift(ctx, cx + dx, gift.y, gs, gs * 0.85, gift.red ? '#d62839' : '#2f9e4f', '#ffd23f');
-          }
+          const G = gs();
           for (const f of flying) {
-            const x = f.x + (f.tx - f.x) * f.t, y = f.y + (f.ty - f.y) * f.t - Math.sin(f.t * Math.PI) * 50;
-            art.gift(ctx, x, y, gs * (1 - f.t * 0.5), gs * 0.85 * (1 - f.t * 0.5), f.red ? '#d62839' : '#2f9e4f', '#ffd23f');
+            const x = f.x + (f.tx - f.x) * f.t, y = f.y + (f.ty - f.y) * f.t;
+            art.gift(ctx, x, y, G * (1 - f.t * 0.5), G * 0.85 * (1 - f.t * 0.5), f.red ? '#d62839' : '#2f9e4f', '#ffd23f');
           }
-          env.drawCat('sitting', env.w / 2, env.h * 0.97, env.u * 14);
+          cat.draw();
+          if (held) { const [x, y] = onBack(); art.gift(ctx, x, y, G, G * 0.85, held.red ? '#d62839' : '#2f9e4f', '#ffd23f'); }
+          if (gift) {
+            const dx = wrongT > 0 ? Math.sin(wrongT * 40) * 8 : 0;
+            art.gift(ctx, env.w / 2 + dx, gift.y, G, G * 0.85, gift.red ? '#d62839' : '#2f9e4f', '#ffd23f');
+          }
         },
         down(x) { swipe = x; },
         up(x) {

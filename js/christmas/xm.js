@@ -415,6 +415,81 @@
         c.draw = (h) => env.drawCat(c.moving ? 'walk' : 'idle', c.x, c.y, h, { frame: c.walkT, flip: c.facing < 0 });
         return c;
       },
+      // A cat that waits at home and hops to things you tap. Positions are the cat's feet.
+      //   home(): [x, y] where it waits · o.size(): cat height · o.homePose (default 'sitting') · o.homeFacing
+      //   jumpTo(x, y, { body, then: 'back'|'stay', wait, stayPose, dur, facing, onLand })
+      //     body: (x, y) is where the cat's body should hit instead of its feet
+      //     then 'back' (default) hops home after `wait` seconds, 'stay' keeps it there
+      //   A new jump while one is still in the air finishes the old one first (its onLand runs).
+      hopper(home, o = {}) {
+        const size = () => (o.size ? o.size() : env.u * 16);
+        const p0 = home();
+        const c = { x: p0[0], y: p0[1], facing: o.homeFacing || 1, state: 'home', u: 0, landT: 0, stayPose: 'idle' };
+        let from = [0, 0], to = [0, 0], dur = 0.3, arc = 40, then = 'back', wait = 0.12, onLand = null, toHome = false;
+        function launch(tx, ty, opt) {
+          from = [c.x, c.y]; to = [tx, ty];
+          const d = Math.hypot(tx - c.x, ty - c.y);
+          dur = opt.dur || clamp(0.18 + d / 1900, 0.2, 0.46) * (o.speed || 1);
+          arc = opt.arc != null ? opt.arc : Math.max(22, d * 0.22);
+          if (opt.facing) c.facing = opt.facing;
+          else if (Math.abs(tx - c.x) > 4) c.facing = Math.sign(tx - c.x);
+          c.state = 'air'; c.u = 0;
+          if (!o.silent) sfx.hop();
+        }
+        function finishLanding() { if (onLand) { const f = onLand; onLand = null; f(); } }
+        c.jumpTo = (tx, ty, opt = {}) => {
+          finishLanding();
+          if (opt.body) ty += size() * 0.45;
+          then = opt.then || 'back';
+          wait = opt.wait != null ? opt.wait : 0.12;
+          c.stayPose = opt.stayPose || 'idle';
+          onLand = opt.onLand || null;
+          toHome = false;
+          launch(tx, ty, opt);
+        };
+        c.goHome = () => { finishLanding(); toHome = true; const h = home(); launch(h[0], h[1], {}); };
+        // put the cat somewhere directly (no jump)
+        c.place = (x, y, pose) => { finishLanding(); c.x = x; c.y = y; c.state = 'stay'; c.stayPose = pose || 'idle'; };
+        c.update = (dt) => {
+          if (c.state === 'home') { const h = home(); c.x = h[0]; c.y = h[1]; return; }
+          if (c.state === 'air') {
+            if (toHome) to = home();
+            c.u = Math.min(1, c.u + dt / dur);
+            const u = c.u;
+            c.x = lerp(from[0], to[0], u);
+            c.y = lerp(from[1], to[1], u) - arc * 4 * u * (1 - u);
+            if (u >= 1) {
+              if (toHome) { c.state = 'home'; c.facing = o.homeFacing || 1; return; }
+              c.state = 'land'; c.landT = 0;
+              finishLanding();
+            }
+            return;
+          }
+          if (c.state === 'land') {
+            c.landT += dt;
+            if (then === 'back' && c.landT >= wait) c.goHome();
+            else if (then === 'stay' && c.landT >= 0.12) c.state = 'stay';
+          }
+        };
+        Object.defineProperty(c, 'busy', { get: () => c.state === 'air' });
+        Object.defineProperty(c, 'atHome', { get: () => c.state === 'home' });
+        // where the front paws are (for carrying things)
+        c.paws = (h = size()) => (c.state === 'home' && (o.homePose || 'sitting') === 'sitting')
+          ? [c.x, c.y - h * 0.32]
+          : [c.x + c.facing * h * 0.42, c.y - h * 0.42];
+        c.pose = () => {
+          if (c.state === 'home') return o.homePose || 'sitting';
+          if (c.state === 'air') return c.u < 0.5 || to[1] < from[1] - 30 ? 'jump' : 'falling';
+          if (c.state === 'land' && c.landT < 0.1) return 'landing';
+          return c.stayPose;
+        };
+        c.draw = (h = size()) => {
+          const pose = c.pose();
+          const squash = c.state === 'land' && c.landT < 0.1 ? 0.12 * (1 - c.landT / 0.1) : 0;
+          env.drawCat(pose, c.x, c.y, h, { flip: c.facing < 0, squash });
+        };
+        return c;
+      },
     };
     const keys = { left: false, right: false };
 

@@ -17,10 +17,10 @@
           cat.y = env.h * 0.92;
           cat.update(dt);
           spawnT -= dt;
-          if (spawnT <= 0) { spawnT = 0.6; flakes.push({ x: rand(30, env.w - 30), y: env.top, vy: rand(85, 130), p: rand(0, TAU), rot: 0 }); }
+          if (spawnT <= 0) { spawnT = rand(0.9, 1.25); flakes.push({ x: rand(30, env.w - 30), y: env.top, vy: rand(250, 340), p: rand(0, TAU), rot: 0 }); }
           const ch = env.u * 20, cx = cat.x, cy = cat.y - ch * 0.5;
           for (const f of flakes) {
-            f.y += f.vy * dt; f.x += Math.sin(env.t * 2 + f.p) * 30 * dt; f.rot += dt;
+            f.y += f.vy * dt; f.x += Math.sin(env.t * 2 + f.p) * 30 * dt; f.rot += dt * 3;
             if (!f.got && Math.hypot(f.x - cx, f.y - cy) < ch * 0.6) {
               f.got = true; got++;
               env.sfx.pickup(); env.sparkle(f.x, f.y, '#cfeaff');
@@ -55,8 +55,9 @@
       const { ctx, art } = env;
       const SPOTS = [[0, 0.2], [-0.45, 0.36], [0.42, 0.4], [-0.1, 0.52], [-0.62, 0.64], [0.58, 0.66], [-0.28, 0.84], [0.32, 0.88]];
       const COLORS = ['#ff5d5d', '#ffd23f', '#5dd39e', '#5db4ff', '#c58bff', '#ff9a3c', '#ff7eb6', '#7de2ff'];
-      const lit = SPOTS.map(() => false);
-      let count = 0;
+      const lit = SPOTS.map(() => false);     // tapped (the cat is on its way)
+      const glow = SPOTS.map(() => false);    // switched on (the cat got there)
+      let count = 0, shown = 0;
       const geo = () => {
         const fy = env.h * 0.86;
         const H = Math.min(env.h * 0.62, env.w * 1.05);
@@ -67,8 +68,9 @@
         const [dx, yf] = SPOTS[i];
         return [g.x + dx * g.half * yf * 0.9, g.top + yf * (g.base - g.top)];
       };
+      const cat = env.hopper(() => [env.w * 0.17, geo().fy + 2], { size: () => env.u * 15 });
       return {
-        update() { env.progress(count, SPOTS.length); },
+        update(dt) { cat.update(dt); env.progress(shown, SPOTS.length); },
         render() {
           const fy = art.room(ctx, env.w, env.h, env.t, 0.86);
           const g = geo();
@@ -76,7 +78,7 @@
           for (let i = 0; i < SPOTS.length; i++) {
             const [x, y] = spot(g, i);
             const r = env.u * 3.2;
-            if (lit[i]) {
+            if (glow[i]) {
               const gl = ctx.createRadialGradient(x, y, 1, x, y, r * 4);
               gl.addColorStop(0, COLORS[i] + 'cc'); gl.addColorStop(1, COLORS[i] + '00');
               ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, r * 4, 0, TAU); ctx.fill();
@@ -88,13 +90,13 @@
             }
           }
           const sy = g.top - env.u * 2;
-          if (count >= SPOTS.length) {
+          if (shown >= SPOTS.length) {
             const gl = ctx.createRadialGradient(g.x, sy, 2, g.x, sy, env.u * 16);
             gl.addColorStop(0, 'rgba(255,230,120,0.8)'); gl.addColorStop(1, 'rgba(255,230,120,0)');
             ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(g.x, sy, env.u * 16, 0, TAU); ctx.fill();
           }
-          art.star(ctx, g.x, sy, env.u * 6, count >= SPOTS.length ? '#ffe066' : '#8a7a4a', Math.sin(env.t) * 0.1);
-          env.drawCat('sitting', env.w * 0.17, g.fy + 2, env.u * 18);
+          art.star(ctx, g.x, sy, env.u * 6, shown >= SPOTS.length ? '#ffe066' : '#8a7a4a', Math.sin(env.t) * 0.1);
+          cat.draw();
         },
         down(x, y) {
           const g = geo();
@@ -103,9 +105,13 @@
             const [bx, by] = spot(g, i);
             if (Math.hypot(x - bx, y - by) < Math.max(env.u * 8, 26)) {
               lit[i] = true; count++;
-              env.sfx.note(440 * Math.pow(2, count / 6));
-              env.sparkle(bx, by, COLORS[i]);
-              if (count >= SPOTS.length) env.win();
+              cat.jumpTo(bx, by, { body: true, wait: 0.15, onLand: () => {
+                glow[i] = true; shown++;
+                const [lx, ly] = spot(geo(), i);
+                env.sfx.note(440 * Math.pow(2, shown / 6));
+                env.sparkle(lx, ly, COLORS[i]);
+                if (shown >= SPOTS.length) env.win();
+              } });
               return;
             }
           }
@@ -197,21 +203,23 @@
       const { ctx, art, rand } = env;
       const cookies = [];
       for (let i = 0; i < 6; i++) cookies.push({ bake: rand(-0.3, 0.1), rate: rand(0.2, 0.3), done: false, smoke: 0 });
-      let got = 0;
+      let got = 0, eaten = 0;
       const pos = (i) => {
         const tw = Math.min(env.w * 0.86, env.u * 92), th = tw * 0.62;
         const x0 = env.w / 2 - tw / 2, y0 = env.h * 0.52 - th / 2;
         return [x0 + tw * (0.2 + (i % 3) * 0.3), y0 + th * (0.32 + Math.floor(i / 3) * 0.42), tw, th, x0, y0];
       };
+      const cat = env.hopper(() => [env.w * 0.84, env.h * 0.9], { size: () => env.u * 15 });
       return {
         update(dt) {
+          cat.update(dt);
           for (const c of cookies) {
             if (c.done) continue;
             c.bake += c.rate * dt;
             if (c.bake > 1.5) { c.bake = -0.2; c.smoke = 1; env.sfx.rattle(); }
             c.smoke = Math.max(0, c.smoke - dt);
           }
-          env.progress(got, cookies.length);
+          env.progress(eaten, cookies.length);
         },
         render() {
           art.room(ctx, env.w, env.h, env.t, 0.88);
@@ -223,7 +231,7 @@
           ctx.fillStyle = '#5b5f6a'; art.rr(ctx, x0, y0, tw, th, 14); ctx.fill();
           ctx.fillStyle = '#767b88'; art.rr(ctx, x0 + 8, y0 + 8, tw - 16, th - 16, 10); ctx.fill();
           cookies.forEach((c, i) => {
-            if (c.done) return;
+            if (c.eaten) return;
             const [x, y] = pos(i);
             const r = th * 0.2;
             if (c.bake > 0.8 && c.bake < 1.3) {
@@ -237,7 +245,7 @@
               for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.arc(x + (k - 1) * r * 0.5, y - r * (1 - c.smoke) * 2 - r, r * 0.5, 0, TAU); ctx.fill(); }
             }
           });
-          env.drawCat('sitting', env.w * 0.84, env.h * 0.9, env.u * 16);
+          cat.draw();
         },
         down(x, y) {
           for (let i = 0; i < cookies.length; i++) {
@@ -245,13 +253,19 @@
             if (c.done) continue;
             const [cx, cy] = pos(i);
             if (Math.hypot(x - cx, y - cy) > env.u * 13) continue;
-            if (c.bake >= 0.8 && c.bake <= 1.3) {
-              c.done = true; got++;
-              env.sfx.pick(); env.sparkle(cx, cy, '#ffd27a'); env.text(cx, cy - 20, '😋');
-              if (got >= cookies.length) env.win();
-            } else if (c.bake < 0.8) {
-              env.text(cx, cy - 20, env.tr('xm.notYet'), '#ffe0b0', 0.9);
-            }
+            const good = c.bake >= 0.8 && c.bake <= 1.3;
+            if (good) { c.done = true; got++; }
+            const r = pos(i)[3] * 0.2;
+            cat.jumpTo(cx, cy + r * 1.1, { wait: good ? 0.3 : 0.2, onLand: () => {
+              const [lx, ly] = pos(i);
+              if (good) {
+                c.eaten = true; eaten++;
+                env.sfx.pick(); env.sparkle(lx, ly, '#ffd27a'); env.text(lx, ly - 20, '😋');
+                if (eaten >= cookies.length) env.win();
+              } else if (c.bake < 0.8) {
+                env.text(lx, ly - 20, env.tr('xm.notYet'), '#ffe0b0', 0.9);
+              } else env.sfx.rattle();
+            } });
             return;
           }
         },
@@ -287,7 +301,18 @@
             f.hit = Math.max(0, f.hit - dt);
           }
           for (const b of balls) b.t += dt / 0.2;
-          for (let i = balls.length - 1; i >= 0; i--) if (balls[i].t >= 1) balls.splice(i, 1);
+          for (let i = balls.length - 1; i >= 0; i--) {
+            const b = balls[i];
+            if (b.t < 1) continue;
+            // the snowball lands: splat!
+            const f = forts[b.fort], [fx, fy] = fortPos(b.fort), s = env.u * 16;
+            f.life = 0; f.up = 0; f.hit = 1; f.target = false;
+            env.sfx.snowHit(); env.shake(2);
+            env.burst(fx, fy - s * 0.6, 18, '#ffffff', 220);
+            env.text(fx, fy - s * 1.2, '+1', '#9be879');
+            balls.splice(i, 1);
+            if (hits >= GOAL) env.win();
+          }
           env.progress(hits, GOAL);
         },
         render() {
@@ -312,14 +337,14 @@
         down(x, y) {
           for (let i = 0; i < forts.length; i++) {
             const f = forts[i];
-            if (f.up < 0.5) continue;
+            if (f.up < 0.5 || f.target) continue;
             const [fx, fy] = fortPos(i);
             const s = env.u * 16;
             if (Math.hypot(x - fx, y - (fy - s * 0.75)) < s * 0.75) {
-              f.life = 0; f.up = 0; f.hit = 1; hits++;
-              balls.push({ x: fx, y: fy - s * 0.7, t: 0 });
-              env.sfx.throw(); env.burst(fx, fy - s * 0.6, 14, '#ffffff', 180);
-              if (hits >= GOAL) env.win();
+              // keep him up until the snowball arrives
+              f.target = true; f.life = Math.max(f.life, 0.4); hits++;
+              balls.push({ x: fx, y: fy - s * 0.7, t: 0, fort: i });
+              env.sfx.throw();
               return;
             }
           }
@@ -346,8 +371,10 @@
       newSeq();
       const bellPos = (i) => [env.w * (0.25 + i * 0.25), env.h * 0.45];
       function ring(i) { swing[i] = 1; env.sfx.note(NOTES[i]); }
+      const cat = env.hopper(() => [env.w / 2, env.h * 0.93], { size: () => env.u * 16, silent: true });
       return {
         update(dt) {
+          cat.update(dt);
           for (let i = 0; i < 3; i++) swing[i] = Math.max(0, swing[i] - dt * 1.6);
           phaseT -= dt;
           if (phase === 'wait' && phaseT <= 0) { phase = 'show'; showI = 0; phaseT = 0.2; }
@@ -375,7 +402,7 @@
             }
             art.bell(ctx, x, y, s, rot, COLORS[i]);
           }
-          env.drawCat('sitting', env.w / 2, env.h * 0.93, env.u * 17);
+          cat.draw();
         },
         down(x, y) {
           if (phase !== 'input') return;
@@ -383,6 +410,7 @@
             const [bx, by] = bellPos(i);
             if (Math.hypot(x - bx, y - by) > Math.min(env.u * 16, env.w * 0.14)) continue;
             ring(i);
+            cat.jumpTo(bx, by + Math.min(env.u * 20, env.w * 0.2) * 0.35, { body: true, wait: 0.05, dur: 0.22 });
             if (i !== seq[inputI]) {
               env.say(env.tr('xm.listenAgain'), '#ffb3c7'); env.shake(4);
               phase = 'wait'; phaseT = 1.1;
