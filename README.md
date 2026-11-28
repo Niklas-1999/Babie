@@ -2,7 +2,7 @@
 
 A small mobile-first cat game collection, in English and German.
 
-**Start:** a loading screen, then the title where you type your name (your account, saved online) or play as a guest (this device only). The hub has four buttons:
+**Start:** a loading screen, then the title where you type your name (your account, saved online) or play as a guest (this device only). The hub depends on the event theme (⚙ settings → Event): **Christmas** (default) shows the Advent calendar, **Halloween** the Halloween games, and **Normal** has four buttons:
 
 - **Minigames:** play any level, then pick a cat.
 - **Story:** pick a cat, then play levels 1–4 in order. The next level unlocks when you beat the previous one, and each cat has its own progress.
@@ -13,9 +13,13 @@ A small mobile-first cat game collection, in English and German.
 
 Gold **coins** sit on platforms in every level (they pop up over time on the vet table). They're kept on your account for the casino and skins later. Backyard Survivors has its own fish coins for the Cat Tree.
 
+## Christmas event: Advent calendar
+
+The default theme: snowy menu, Christmas logo, music and costumes. The hub is an Advent calendar with 24 doors in a shuffled order. Each door opens on its day in December (German time) and hides a small minigame; beat it and the door swings open to reveal a word. Opened doors can be replayed any time and are saved on your account. In most games the cat acts out what you tap: it jumps at lights, bells, stars and cookies, carries baubles and presents, and digs through the snow with you. Code in `js/christmas/` (`xm.js` = calendar + runner, `games1-4.js` = the 24 games).
+
 ## Halloween event
 
-A switchable event theme (⚙ settings → Event), on by default: spooky menu with its own logo, background and music, three minigames (🧹 Broom Ride, 👻 Haunted House, 🎃 Pumpkin Patch) in costume, candy corn as Halloween currency, Halloween leaderboards and a secret picture unlocked at 200 candy corn. Code in `js/halloween/`.
+A switchable event theme (⚙ settings → Event): spooky menu with its own logo, background and music, three minigames (🧹 Broom Ride, 👻 Haunted House, 🎃 Pumpkin Patch) in costume, candy corn as Halloween currency, Halloween leaderboards and a secret picture unlocked at 200 candy corn. Code in `js/halloween/`.
 
 Developer notes for continuing the project are in `HANDOFF.md`; the asset layout is explained in `assets/README.md`.
 
@@ -38,7 +42,7 @@ Each level has its own music. The ⛶ button (menu and in-game) switches to full
 
 On phones the game pauses with a "turn your phone" prompt if it's held the wrong way for the level (Android also tries to lock landscape automatically for level 2).
 
-**Play:** enable GitHub Pages for this repo (Settings → Pages → Deploy from branch → `main` / root). No build step — it's plain HTML/CSS/JS.
+**Play:** https://niklas-1999.github.io/Babie/ – GitHub Pages deploys the `main` branch (the only branch) from the root, so every push to `main` goes live. No build step — it's plain HTML/CSS/JS.
 
 ## Controls
 - **Slingshot:** touch anywhere, drag *back*, release. The arrow shows direction and power (drag further = stronger jump).

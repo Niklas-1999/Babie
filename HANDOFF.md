@@ -1,7 +1,7 @@
 # MiMaRo – Handoff for the next Claude session
 
-Everything needed to keep working on this project. Written 2026-11-23, right before the **Christmas special**.
-Read this fully before changing anything. Section 13 (gotchas) and section 14 (Christmas checklist) matter most for the next task.
+Everything needed to keep working on this project. Written 2026-11-23, updated 2026-11-28 (back to a single `main` branch, Advent calendar polish).
+Read this fully before changing anything. Section 13 (gotchas) and section 14 (Advent calendar) matter most.
 
 ---
 
@@ -10,13 +10,13 @@ Read this fully before changing anything. Section 13 (gotchas) and section 14 (C
 | | |
 |---|---|
 | Game | **MiMaRo – Mischko & Mallow's Adventure**: a mobile-first browser game about two cats, Mallow (white, fluffy, grumpy) and Mischko (Siamese, small, sneaky). Plain HTML/CSS/JS, no build step, no frameworks. |
-| Repo | `https://github.com/Niklas-1999/Babie` (public). Local clone: `d:\Bebiprojekt\Babie` |
-| Live site | `https://niklas-1999.github.io/Babie/` – **GitHub Pages publishes the `halloween` branch** (verified 2026-11-23: the live page serves the Halloween build; `main` is far behind). If you move work to a new branch, the live site does NOT change until Pages is switched or that branch is merged into `halloween`. |
-| Branches | `christmas` (newest: Halloween + asset cleanup + this handoff) · `halloween` (live, what Niklas called "the current up to date branch") · `Testing` (accounts/menus, before Halloween) · `main` (old: Backyard Survivors era, Sept/Oct). |
-| Work branch now | **`christmas`** – Advent calendar built (section 14). |
+| Repo | `https://github.com/Niklas-1999/Babie` (public). Local clones: `d:\Bebiprojekt\Babie` (Windows) and `~/Documents/Bebiproject` (Linux) – work happens on both, so **`git pull` first**. |
+| Live site | `https://niklas-1999.github.io/Babie/` – GitHub Pages publishes **`main` / root** (switched 2026-11-28). Every push to `main` goes live within a minute or two. |
+| Branches | Only **`main`**. On 2026-11-28 Niklas asked to go back to one branch: `main` was fast-forwarded to the newest version and `christmas`, `halloween`, `Testing` and `level-2..4` were deleted (all of them were already contained in `main`, nothing was lost). Halloween mode and its games are still in the code and selectable in settings. |
+| Work branch now | **`main`** – Advent calendar built and polished (section 14). |
 | Database | Firebase Firestore project `mimaro-db`, collection `players`. Working and tested end to end (see section 7). |
 | Languages | English + German, everything translated (`js/i18n.js`). |
-| Current event | Halloween mode is the default (`theme` = `halloween`). |
+| Current event | Christmas mode is the default (`theme` = `christmas`); Halloween and Normal can be picked in ⚙ settings. |
 
 Git history (oldest → newest): jump-only door platformer → music/sfx → checkpoints/lives → Girlfriend Mode (+ jetpack) → level select + Kitchen Raid → Street Dash → Vet Visit → **Backyard Survivors** → accounts/menus/story/leaderboards/German/coins → Halloween theme → Halloween minigames + candy corn + secret picture → (other session) secret letter + song → asset cleanup + this handoff.
 
@@ -25,7 +25,7 @@ Git history (oldest → newest): jump-only door platformer → music/sfx → che
 - **Niklas** (GitHub `Niklas-1999`). German native speaker, writes to you in English (sometimes typos). Builds this game as a gift for his **girlfriend** (account names "MiMaRo" and "Niklas" are theirs – see the secret letter, section 11). Treat the game as a personal, playful hobby project: cute, polished, juicy.
 - He gives big multi-feature requests in one message and often **adds requirements mid-task** ("also…", "oh yes…"). Fold them in as you go; acknowledge each one briefly.
 - He drops new art/music into `assets/` himself and tells you the name. Expect Christmas assets with the suffix **`_christmas`** (Halloween ones used `_halloween`). They may arrive unsorted in the wrong folder or with odd names – sort them (see `assets/README.md`).
-- **Git**: only commit/push when he asks; he usually wants things pushed ("upload it"). Never push to `main`/the live branch unless asked. He asked for each feature to be done on its own branch (`Testing`, `halloween`, now `christmas`).
+- **Git**: only commit/push when he asks; he usually wants things pushed ("upload it"). Everything lives on `main`, which is also the live site – so test before pushing. (Earlier he used one branch per feature; since 2026-11-28 he wants just `main` until he says otherwise.)
 - He likes being given: a short summary of what was built, what was tested, honest caveats, and 2–3 concrete ideas/options when he asks "can you think of…". When proposing game ideas, label them clearly and wait for his pick before building (he did that for Halloween: proposals first, then "make game one/two/three").
 - **Girlfriend Mode** = infinite lives, *just for fun*: while it's on, nothing counts – no coins, no candy corn, no records, no story unlocks; in Backyard Survivors the cat can't die. Keep this rule for every new game.
 - Everything the player earns must be saved in the database ("absolutely everything needs to be saved in the DB").
@@ -34,9 +34,9 @@ Git history (oldest → newest): jump-only door platformer → music/sfx → che
 
 ## 3. Running and testing locally
 
-- Serve the folder: `cd d:\Bebiprojekt\Babie && python -m http.server 8765` → open `http://localhost:8765/index.html`. (Opening the file directly won't work: modules/fetch.)
+- Serve the folder: `python -m http.server 8765` from the repo root (Windows: `cd d:\Bebiprojekt\Babie` first) → open `http://localhost:8765/index.html`. (Opening the file directly won't work: modules/fetch.)
 - **Headless browser testing (essential – do it before every push):**
-  - Edge is installed but fails to launch from this environment. Use `puppeteer-core@23` + `chrome-headless-shell` installed into the scratchpad:
+  - Windows: Edge is installed but fails to launch from that environment. Linux: `chrome-headless-shell` is already in `~/.cache/puppeteer/`, so only `npm install puppeteer-core@23` is needed. Otherwise use `puppeteer-core@23` + `chrome-headless-shell` installed into the scratchpad:
     `npm init -y && npm install puppeteer-core@23` then
     `npx --yes @puppeteer/browsers install chrome-headless-shell@stable --path "<ABSOLUTE scratchpad>/browsers"` (path must be absolute).
   - Browser launch and network calls need the Bash tool with `dangerouslyDisableSandbox: true`.
@@ -47,8 +47,9 @@ Git history (oldest → newest): jump-only door platformer → music/sfx → che
   - Bots: drive games via debug hooks + synthetic `PointerEvent`s on `#game` (Broom Ride bot: flap when `p.y > nextGap.gy + 12`).
 - Debug hooks: `window.__game` → `{ game, player, audio, level, LEVELS, jump, startGame, simulateFlight, survivor, hw, Profile }`; `__game.survivor.debug` (S, P, enemies, pickups, gainXp, spawnEnemy, openChest, tick, prof, keys…); `__game.hw.debug` (`env`, `game`); Broom Ride `game.debug()` → `{p, obs, phase}`.
 - Quick data tricks in the console: `__game.Profile.set('hwCorn', 250)` (unlock secret), `Profile.set('story', {mallow:4, mischko:4})`.
-- Kill the server afterwards (PowerShell: `Get-NetTCPConnection -LocalPort 8765 -State Listen | % { Stop-Process -Id $_.OwningProcess -Force }`).
-- There is no `gh` CLI. GitHub REST via `curl https://api.github.com/...` works unauthenticated for public data only.
+- Kill the server afterwards (PowerShell: `Get-NetTCPConnection -LocalPort 8765 -State Listen | % { Stop-Process -Id $_.OwningProcess -Force }`; Linux: `kill $(lsof -t -i:8765)`).
+- Moving things (stars, cookies, canes…) aren't exposed by the Christmas games. In tests, wrap `XM.art.star/cookie/candyCane/bauble/bell/gift` to record where they are drawn each frame (reset the record in `XM.art.night/room`), then tap those positions.
+- There is no `gh` CLI. GitHub REST via `curl https://api.github.com/...` works unauthenticated for public data only (e.g. `/repos/Niklas-1999/Babie/deployments` shows which branch Pages last deployed). Repo settings such as Pages can only be changed by Niklas.
 
 ## 4. Files and architecture
 
@@ -83,13 +84,14 @@ Loading screen (cat walks along the bar, `loadAll`) → Title (`playIntro`: logo
 - Halloween theme: Broom Ride / Haunted House / Pumpkin Patch → `pickCat` → `hw.start(game, cat)` · Leaderboards (Halloween tabs only) · Secret Picture button.
 Screens: `screens = ['title','hub','levels','cats','story','leaderboard','pause','win','over']`; Survivor and HW have their own screens (`sv-*`, `hw-*`). `#settings` and `#secret` are overlays. The floating ⚙ (`#btn-settings`) shows whenever no in-game HUD is visible; each HUD has its own gear (`.gear-btn`). Opening settings pauses the running game.
 
-## 5. Event themes (Halloween now, Christmas next)
+## 5. Event themes (Christmas is the default, Halloween and Normal selectable)
 
-- `html[data-theme]` = `normal` | `halloween`. Set **before first paint** by the inline script in `index.html` `<head>` – it whitelists theme names (`v === 'normal' || v === 'halloween'`), **add `christmas` there**.
-- game.js: `let theme = store.get('theme', 'halloween')` (default), `THEME_MUSIC[theme]` (menu music), `THEME_ART[theme]` ({bg, logo}), `applyTheme()` (sets attribute, logo src, `<meta theme-color>`), `setTheme(t)` (also swaps music, leaves `NORMAL_SCREENS` back to the hub). Settings has `#set-theme` segmented buttons (`data-theme-btn`).
+- `html[data-theme]` = `normal` | `halloween` | `christmas`. Set **before first paint** by the inline script in `index.html` `<head>`: it whitelists the theme names and only honours a saved choice whose `themeTag` matches the current event tag (see section 14).
+- game.js: `theme` (saved per device and per account), `THEME_MUSIC[theme]` (menu music), `THEME_ART[theme]` ({bg, logo}), `applyTheme()` (sets attribute, logo src, `<meta theme-color>`), `setTheme(t)` (also swaps music, leaves `NORMAL_SCREENS` back to the hub). Settings has `#set-theme` segmented buttons (`data-theme-btn`).
 - Theme is also saved in the **account** (`settings.theme`) and applied on login by `loadAccountSettings()` → see gotcha 13.12.
 - CSS: everything Halloween is in the block "Halloween event" at the end of `style.css`: CSS variables (`--accent` …), `#menu-bg` image, logo glow, lightning flash, loading screen, `#spooky` ambience (SVG bats, CSS leaves, fog), Creepster headings, `.hub-btn.hw` dripping glowing buttons, candy corn icon, secret picture styles.
-- Visibility helpers (currently Halloween-specific – generalize for Christmas): `.normal-only` (hidden in Halloween), `.hw-only` (hub button group), `.hw-only-flex`, `.hw-inline`, `.lb-hw-tabs`. In Halloween mode only Halloween currency + Halloween leaderboards are shown (user requirement – same for Christmas).
+- Christmas CSS has its own block at the end of `style.css` (`[data-theme="christmas"]`).
+- Visibility helpers: `.normal-only`, `.hw-only`, `.hw-only-flex`, `.hw-inline`, `.lb-hw-tabs`, `.xm-only`. In an event mode only that event's currency and leaderboards are shown (user requirement).
 
 ## 6. Game modes
 
@@ -168,7 +170,6 @@ assets/source/ originals NOT loaded by the game (sprite sheets, full-size PNGs, 
 ## 12. Ideas / backlog Niklas mentioned
 - Casino (gamble coins), skins bought with coins, more events. Main menu Casino button is a placeholder in normal mode.
 - Vet Visit still uses the door music (TODO in LEVELS).
-- `main` is stale; `Testing` too. Pages serves `halloween`.
 
 ## 13. Gotchas / lessons learned (read these!)
 
@@ -178,15 +179,16 @@ assets/source/ originals NOT loaded by the game (sprite sheets, full-size PNGs, 
 4. `Profile.guest` is a *getter* (is the current player a guest?); the method is `Profile.playAsGuest()`.
 5. `level.coins` must exist even for the backdrop level built at boot.
 6. `checkOrientation` runs early: `survivor`/`hw` are declared near the top as `let … = null` and created later.
-7. GitHub Pages serves the `halloween` branch – changes on `christmas` are not live until merged/switched. Ask Niklas before touching the live branch.
+7. GitHub Pages serves `main` – every push is live immediately, so run the headless tests before pushing.
 8. Pumpkin/Haunted/Broom read `env.w/h` every frame → they re-layout on rotation; Haunted House only transposes its maze when a floor loads.
 9. The leaderboard requires an internet connection; the screen shows a spinner, then "needs internet" after 8 s.
 10. Survivor `hurtEnemy` damage numbers / particle caps exist for performance; don't remove.
 11. Firestore field names must not contain dots (that's why keys are `svCoins` not `sv.coins`).
-12. **Theme is stored per account** (`settings.theme`): players who used Halloween will be switched back to Halloween on login even if the default becomes Christmas. When making Christmas the default, decide with Niklas whether to force it (e.g. migrate saved `halloween` → `christmas`, or pick the event by date) and update the `<head>` whitelist script.
-13. Test both themes after CSS changes – theme-specific `display` rules use `!important`.
+12. **Theme is stored per account** (`settings.theme`) and per device. Solved for Christmas with the event tag (`XM.EVENT_TAG`, section 14): a saved theme only counts if it was chosen during the current event. For the next event: new tag, new default, update the `<head>` script.
+13. Test all three themes after CSS changes – theme-specific `display` rules use `!important`.
+14. Never use `setTimeout` to call `env.win()`/`env.fail()` in a Christmas minigame: the timer survives quitting and fires into the *next* door (this happened in door 22). Count down a timer in `update(dt)` instead. Timers that only touch the game's own local variables are harmless.
 
-## 14. Christmas Advent calendar (built 2026-11-23, branch `christmas`)
+## 14. Christmas Advent calendar (built 2026-11-23, polished 2026-11-28)
 
 - Theme `christmas` is the default. `XM.EVENT_TAG = 'xmas2026'` (js/christmas/xm.js): a saved theme only counts if its `themeTag` matches, so every player (device and account settings) is moved to Christmas once; after that their own choice sticks. Head script in index.html does the same before first paint. For the next event: new tag + new default.
 - Hub in Christmas mode = the calendar: 24 doors in a shuffled layout (`XM.LAYOUT`), 4×6 portrait / 8×3 landscape, decorated door styles, door 24 gold. `.hub-menu` is hidden in Christmas mode; chip shows "🎁 opened / 24".
@@ -194,10 +196,11 @@ assets/source/ originals NOT loaded by the game (sprite sheets, full-size PNGs, 
 - Opening a door → card (`#xm-modal`): game icon, name, description, cat choice (Christmas costumes); opened doors also show their word. Beating the minigame saves `xmDoors[day] = timestamp` on the account (Firestore field **`xmDoors`**), returns to the calendar and animates the door open, revealing the word.
 - The words (`XM.WORDS`) come from Niklas's real calendar for his girlfriend – private, don't change them.
 - Music: `music/christmas_1..4.mp3` loop one after another (menu and games).
-- Runner `XM.create(api)` in xm.js (HUD `#xm-hud`, pause `#xm-pause`, snowfall, banners, confetti, `env.win()` / `env.fail()` → auto restart). Shared drawings in `XM.art` (gift, bauble, star, snowflake, tree + `insideTree`, snowman, hat, scarf, carrot, coal, candyCane, cookie, bell, stocking, mug, house, sack, icicle, toyMouse, `night()` and `room()` backgrounds). `env.walker(y)` = cat that follows the finger left/right.
-- 24 games in `js/christmas/games1-4.js` (`XM.games[day] = { icon, snow?, make(env) → { update, render, down, move?, up?, key? } }`): 1 Snowflake Catch, 2 Tree Lights, 3 Gift Tower, 4 Cookie Oven, 5 Snowball Fight, 6 Jingle Bells (melody), 7 Sled Ride, 8 Deck the Tree, 9 Build a Snowman, 10 Shooting Stars, 11 Hide & Seek (stockings), 12 Candy Cane Ninja, 13 Ice Skating, 14 Chimney Delivery, 15 Memory, 16 Odd Ornament, 17 Count the Presents, 18 Snow Shovel, 19 Bell Rhythm, 20 Icicle Dodge, 21 Hot Cocoa, 22 Star Connect, 23 Gift Sorting, 24 Christmas Eve. Texts: `xm.g<N>.name/desc/hint` in i18n.js.
+- Runner `XM.create(api)` in xm.js (HUD `#xm-hud`, pause `#xm-pause`, snowfall, banners, confetti, `env.win()` / `env.fail()` → auto restart). Shared drawings in `XM.art` (gift, bauble, star, snowflake, tree + `insideTree`, snowman, hat, scarf, carrot, coal, candyCane, cookie, bell, stocking, mug, house, sack, icicle, toyMouse, `night()` and `room()` backgrounds). `env.walker(y)` = cat that follows the finger left/right. **`env.hopper(home, {size, homePose, homeFacing, speed, silent})`** = cat that waits at `home()` and hops to taps: `jumpTo(x, y, {body, then: 'back'|'stay', wait, stayPose, dur, facing, onLand})` (`body`: the body hits the point instead of the feet; a new jump finishes the previous one and runs its `onLand`), `goHome()`, `place(x, y, pose)`, `paws()` (where to draw carried things), `busy`, `u` (jump progress), `draw()`. Used by most doors so the cat acts out every tap.
+- 24 games in `js/christmas/games1-4.js` (`XM.games[day] = { icon, snow?, make(env) → { update, render, down, move?, up?, key? } }`): 1 Snowflake Catch, 2 Tree Lights, 3 Gift Tower, 4 Cookie Oven, 5 Snowball Fight, 6 Jingle Bells (melody), 7 Sled Ride, 8 Deck the Tree, 9 Build a Snowman, 10 Shooting Stars, 11 Hide & Seek (stockings), 12 Candy Cane Ninja, 13 Ice Floe (slide off the edge → splash, retry), 14 Chimney Delivery, 15 Memory, 16 Odd Ornament, 17 Count the Presents, 18 Snow Shovel, 19 Bell Rhythm, 20 Icicle Dodge, 21 Hot Cocoa, 22 Star Connect, 23 Gift Sorting, 24 Christmas Eve. Texts: `xm.g<N>.name/desc/hint` in i18n.js.
 - Costume sprites `assets/cats/<cat>/christmas/` (2 walking frames each, real idle). Costumes load lazily per theme (`loadCostumes(kind)` in game.js).
-- Testing trick: `XM.daysLeft = () => 0; __game.xm.refresh()` opens all doors for any account; `__game.xm.debug.win()` beats the current game.
+- Testing trick: `XM.daysLeft = () => 0; __game.xm.refresh()` opens all doors for any account; `__game.xm.debug.win()` beats the current game; `__game.xm.debug.start(day, 'mallow')` starts a door directly.
+- 2026-11-28 polish (Niklas's list, in calendar order): the cat jumps at what you tap in doors 2, 4, 6, 10, 11, 12, 15, 16, 19, 22; doors 8 and 9 are tap-to-pick (cat sits next to the item) then tap-to-place (cat carries it); 23 the cat carries each gift to the sack; 18 the cat digs along with the finger; 21 gauge left of the mug, cat tips the pot on a shelf; 11 all stockings share one pattern; 14 sleigh further right + drop sound; 5 snowball hit sound; faster/harder 1, 10, 11, 17, 19, 20, 23. New synth sounds in `js/survivor/audio.js`: `hop`, `drop`, `snowHit`, `shatter`. Doors 3, 7 and 24 were left as they were.
 - Girlfriend Mode doesn't apply to the calendar (nothing to lose); opening doors is always saved.
 
 ## 15. Christmas special – original checklist (done, kept for the next event)
@@ -214,4 +217,4 @@ Implementation steps (mirror Halloween):
 7. Leaderboards: Christmas tabs + `LB` entries; hide the others in Christmas mode.
 8. Saving: new fields on the player doc, Girlfriend Mode exclusion, guest local only.
 9. i18n for every string in EN + DE.
-10. Test portrait + landscape, both languages, both theme switches (normal ↔ halloween ↔ christmas), headless screenshots, then commit on `christmas` and push when he asks.
+10. Test portrait + landscape, both languages, both theme switches (normal ↔ halloween ↔ christmas), headless screenshots, then commit on `main` and push when he asks.
