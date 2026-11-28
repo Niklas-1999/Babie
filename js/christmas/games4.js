@@ -5,11 +5,12 @@
   const TAU = Math.PI * 2;
 
   // 19 · Bell Rhythm: tap when the swinging bell passes the glowing middle (6 times)
+  // (microgame: 4 good taps; a tap at the wrong moment = fail)
   XM.games[19] = {
-    icon: '🎵',
+    icon: '🎵', time: 8,
     make(env) {
       const { ctx, art } = env;
-      const GOAL = 6, AMP = 0.85;
+      const GOAL = 4, AMP = 0.85;
       let hits = 0, phase = 0, lastPass = -1, flash = 0;
       const speed = () => 2.0 + hits * 0.4;
       const pivot = () => [env.w / 2, env.top + 30];
@@ -46,7 +47,7 @@
             const [px, py] = pivot();
             env.sparkle(px, py + len() + env.u * 6, '#ffe066');
             if (hits >= GOAL) env.win();
-          } else { env.sfx.rattle(); env.shake(2); }
+          } else { env.sfx.rattle(); env.shake(3); env.fail(); }
         },
         key(code) { if (code === 'Space') { this.down(); return true; } return false; },
       };
@@ -54,38 +55,37 @@
   };
 
   // 20 · Icicle Dodge: dodge the falling icicles for 15 seconds
+  // (microgame: survive until the fuse burns down; one icicle = fail)
   XM.games[20] = {
-    icon: '🧊', snow: true,
+    icon: '🧊', snow: true, time: 7, survive: true,
     make(env) {
       const { ctx, art, rand } = env;
-      const TIME = 15;
-      let left = TIME, lives = 3, inv = 0, spawnT = 0.8, ices = [];
-      const cat = env.walker(0);
+      let inv = 0, spawnT = 0.5, ices = [];
+      const cat = env.walker(env.h * 0.92);
       const eave = () => env.top + 34;
       return {
         update(dt) {
           cat.y = env.h * 0.92;
           cat.update(dt);
-          left -= dt; inv = Math.max(0, inv - dt);
+          inv = Math.max(0, inv - dt);
           spawnT -= dt;
           if (spawnT <= 0) {
             spawnT = rand(0.13, 0.24);
             const near = Math.random() < 0.3;
-            ices.push({ x: near ? cat.x + rand(-40, 40) : rand(20, env.w - 20), y: eave(), vy: 120, warn: 0.5, len: env.u * rand(8, 12) });
+            ices.push({ x: near ? cat.x + rand(-40, 40) : rand(20, env.w - 20), y: eave(), vy: 120, warn: 0.55, len: env.u * rand(8, 12) });
           }
           const ch = env.u * 18;
           for (const ic of ices) {
             if (ic.warn > 0) { ic.warn -= dt; continue; }
             ic.vy += 2300 * dt; ic.y += ic.vy * dt;
             if (!ic.hit && inv <= 0 && Math.abs(ic.x - cat.x) < ch * 0.4 && ic.y + ic.len > cat.y - ch * 0.8 && ic.y < cat.y) {
-              ic.hit = true; lives--; inv = 1.1; env.sfx.hurt(); env.shake(6);
+              ic.hit = true; inv = 1.1; env.shake(6);
               env.burst(ic.x, ic.y + ic.len, 10, '#bfe9ff', 160);
-              if (lives <= 0) { env.fail(); return; }
+              env.fail(); return;
             }
           }
           ices = ices.filter((ic) => !ic.hit && ic.y < env.h + 20);
-          if (left <= 0) { left = 0; env.win(); }
-          env.info('⏱ ' + Math.ceil(left) + '   ' + '♥'.repeat(Math.max(0, lives)));
+          env.info('');
         },
         render() {
           art.night(ctx, env.w, env.h, env.t, 0.92);
@@ -104,17 +104,19 @@
         down(x) { cat.target = x; },
         move(x) { cat.target = x; },
         up() { cat.target = null; },
+        debug: () => ({ ices, cat: { x: cat.x, y: cat.y }, ch: env.u * 18 }),
       };
     },
   };
 
   // 21 · Cocoa Pour: hold to let the cat tip the pot, let go when the cocoa is in the green band (3 mugs)
+  // (microgame: 2 mugs; spilling or stopping below the green band = fail)
   XM.games[21] = {
-    icon: '☕',
+    icon: '☕', time: 10,
     make(env) {
       const { ctx, art } = env;
-      const GOAL = 3, LOW = 0.7, HIGH = 0.88;
-      let mugs = 0, fill = 0, pouring = false, spill = 0, done = 0, tilt = 0, push = 0;
+      const GOAL = 2, LOW = 0.7, HIGH = 0.88;
+      let mugs = 0, fill = 0, pouring = false, spill = 0, done = 0, tilt = 0, push = 0, pressFill = 0;
       const mug = () => { const ms = Math.min(env.u * 34, env.w * 0.42); return [env.w / 2, env.h * 0.8 - ms * 0.52, ms]; };
       // the pot sits on a shelf, top left of the mug; it tips over its bottom right corner
       const pot = () => { const [mx, , ms] = mug(); return { x: mx - ms * 0.6, y: env.top + ms * 0.45, s: ms }; };
@@ -135,8 +137,8 @@
           tilt += (want - tilt) * Math.min(1, dt * 12);
           push += ((pouring && done <= 0 ? 1 : 0) - push) * Math.min(1, dt * 16);
           if (flowing()) {
-            fill += (0.3 + mugs * 0.05) * dt;
-            if (fill > 1.02) { pouring = false; fill = 0; spill = 0.8; env.sfx.splash(); env.say(env.tr('xm.oops'), '#ffb3c7'); }
+            fill += (0.38 + mugs * 0.06) * dt;
+            if (fill > 1.02) { pouring = false; spill = 0.8; env.sfx.splash(); env.fail(); }
           }
           env.progress(mugs, GOAL);
         },
@@ -185,16 +187,18 @@
           if (done > 0) for (let i = 0; i < 4; i++) { ctx.fillStyle = '#fff'; art.rr(ctx, mx - ms * 0.25 + i * ms * 0.14, top - 4 - (i % 2) * 6, ms * 0.12, ms * 0.1, 4); ctx.fill(); }
           if (spill > 0) { ctx.fillStyle = `rgba(90,50,30,${spill})`; ctx.beginPath(); ctx.ellipse(mx, fy + 4, ms * 0.8, 8, 0, 0, TAU); ctx.fill(); }
         },
-        down() { if (done <= 0) { pouring = true; env.sfx.hop(); setTimeout(() => { if (pouring) env.sfx.splash(); }, 120); } },
+        down() { if (done <= 0) { pouring = true; pressFill = fill; env.sfx.hop(); setTimeout(() => { if (pouring) env.sfx.splash(); }, 120); } },
         up() {
           if (!pouring) return;
           pouring = false;
+          if (fill - pressFill < 0.03) return;    // let go before anything came out: no harm done
           if (fill >= LOW && fill <= HIGH) {
             mugs++; done = 1; env.sfx.note(659 + mugs * 110);
             const [mx, my, ms] = mug();
             env.sparkle(mx, my - ms * 0.4, '#ffe0b0');
             if (mugs >= GOAL) env.win(); else setTimeout(() => { fill = 0; }, 700);
-          } else if (fill < LOW) env.text(env.w / 2, env.h * 0.4, env.tr('xm.more'), '#ffe0b0');
+          } else if (fill < LOW) { env.text(env.w / 2, env.h * 0.4, env.tr('xm.tooLittle'), '#ffe0b0'); env.fail(); }
+          else { env.text(env.w / 2, env.h * 0.4, env.tr('xm.tooMuch'), '#ffe0b0'); env.fail(); }
         },
       };
     },
@@ -202,7 +206,7 @@
 
   // 22 · Star Connect: tap the dots 1 to 10 in order to draw a star
   XM.games[22] = {
-    icon: '⭐',
+    icon: '⭐', time: 8,
     make(env) {
       const { ctx, art } = env;
       let next = 0, reached = 0, bad = -1, badT = 0, glow = 0, winT = -1;
@@ -260,7 +264,7 @@
                 env.sfx.note(440 * Math.pow(2, reached / 8)); env.sparkle(Q[i][0], Q[i][1], '#ffe066');
                 if (reached >= 10) winT = 0.5;
               } });
-            } else if (i > next) { bad = i; badT = 0.4; env.sfx.rattle(); }
+            } else if (i > next) { bad = i; badT = 0.4; env.sfx.rattle(); env.fail(); }
             return;
           }
         },
@@ -268,13 +272,13 @@
     },
   };
 
-  // 23 · Gift Sorting: red gifts into the left sack, green gifts into the right one (10).
+  // 23 · Gift Sorting: red gifts into the left sack, green gifts into the right one (8). Wrong sack = fail.
   // The cat waits in the middle, the gift lands on its back and it hops over to the sack with it.
   XM.games[23] = {
-    icon: '🎀',
+    icon: '🎀', time: 8,
     make(env) {
       const { ctx, art } = env;
-      const GOAL = 10;
+      const GOAL = 8;
       let sorted = 0, gift = null, held = null, flying = [], wrongT = 0;
       const floor = () => env.h * 0.86;
       const catH = () => Math.min(env.u * 18, env.h * 0.16);
@@ -289,7 +293,7 @@
       function send(side) {
         if (!gift || gift.y < restY() - 2 || wrongT > 0) return;
         const ok = (side < 0) === gift.red;
-        if (!ok) { wrongT = 0.35; env.sfx.hurt(); env.shake(3); return; }
+        if (!ok) { wrongT = 0.35; env.shake(3); env.fail(); return; }
         const g = gift;
         gift = null; held = g;
         sorted++;
@@ -355,24 +359,25 @@
   };
 
   // 24 · Christmas Eve: catch the presents from Santa's sleigh; each one lights up the big tree
+  // (microgame: catch all 6 presents; one hits the ground = fail)
   XM.games[24] = {
-    icon: '🎄', snow: true,
+    icon: '🎄', snow: true, time: 15,
     make(env) {
       const { ctx, art, rand } = env;
-      const GOAL = 10;
+      const GOAL = 6;
       const COLORS = ['#ff5d5d', '#ffd23f', '#5dd39e', '#5db4ff', '#c58bff', '#ff9a3c', '#ff7eb6', '#7de2ff', '#ffffff', '#ffe066'];
       const SPOTS = [[0, 0.22], [-0.45, 0.36], [0.42, 0.4], [-0.1, 0.5], [-0.6, 0.62], [0.55, 0.64], [-0.3, 0.76], [0.25, 0.8], [-0.7, 0.92], [0.7, 0.92]];
-      let got = 0, gifts = [], dropT = 1, sleighX = -100, finale = 0;
-      const cat = env.walker(0);
+      let got = 0, dropped = 0, gifts = [], dropT = 0.6, sleighX = -60, finale = 0;
+      const cat = env.walker(env.h * 0.92);
       return {
         update(dt) {
           cat.y = env.h * 0.93;
           cat.update(dt);
-          sleighX += 140 * dt;
-          if (sleighX > env.w + 160) sleighX = -160;
+          sleighX += 190 * dt;
+          if (sleighX > env.w + 80) sleighX = -80;
           dropT -= dt;
-          if (dropT <= 0 && got < GOAL && sleighX > 20 && sleighX < env.w - 20) {
-            dropT = rand(0.55, 0.85);
+          if (dropT <= 0 && dropped < GOAL && sleighX > 20 && sleighX < env.w - 20) {
+            dropT = rand(0.6, 0.85); dropped++;
             gifts.push({ x: sleighX, y: env.top + env.u * 10, vy: 40, c: COLORS[gifts.length % COLORS.length] });
           }
           const ch = env.u * 18;
@@ -380,10 +385,13 @@
             g.vy += 380 * dt; g.y += g.vy * dt;
             if (!g.got && Math.abs(g.x - cat.x) < ch * 0.6 && g.y > cat.y - ch * 0.9 && g.y < cat.y) {
               g.got = true; got++;
-              env.sfx.note(523 * Math.pow(2, got / 10)); env.sparkle(g.x, g.y, g.c);
+              env.sfx.note(523 * Math.pow(2, got / GOAL)); env.sparkle(g.x, g.y, g.c);
+            }
+            if (!g.got && !g.lost && g.y > env.h * 0.97) {
+              g.lost = true; env.burst(g.x, env.h * 0.97, 12, '#ffffff', 140, { dir: -Math.PI / 2, spread: 1.2 }); env.fail();
             }
           }
-          gifts = gifts.filter((g) => !g.got && g.y < env.h + 30);
+          gifts = gifts.filter((g) => !g.got && !g.lost);
           if (got >= GOAL) {
             finale += dt;
             if (Math.random() < dt * 6) {
@@ -391,7 +399,7 @@
               env.burst(fx, fy, 26, COLORS[Math.floor(Math.random() * COLORS.length)], 240, { star: true, grav: 80, life: 1.4 });
               env.sfx.boom();
             }
-            if (finale > 2.2) env.win();
+            if (finale > 1.2) env.win();
           }
           env.progress(got, GOAL);
         },
@@ -402,7 +410,7 @@
           const top = gy - H * 0.95, base = gy - H * 0.12, half = H * 0.42;
           SPOTS.forEach(([dx, yf], i) => {
             const x = env.w / 2 + dx * half * yf * 0.9, y = top + yf * (base - top);
-            const on = i < got;
+            const on = i < got * SPOTS.length / GOAL;
             if (on) {
               const g = ctx.createRadialGradient(x, y, 1, x, y, env.u * 7);
               g.addColorStop(0, COLORS[i] + 'cc'); g.addColorStop(1, COLORS[i] + '00');

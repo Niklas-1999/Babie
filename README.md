@@ -15,7 +15,7 @@ Gold **coins** sit on platforms in every level (they pop up over time on the vet
 
 ## Christmas event: Advent calendar
 
-The default theme: snowy menu, Christmas logo, music and costumes. The hub is an Advent calendar with 24 doors in a shuffled order. Each door opens on its day in December (German time) and hides a small minigame; beat it and the door swings open to reveal a word. Opened doors can be replayed any time and are saved on your account. In most games the cat acts out what you tap: it jumps at lights, bells, stars and cookies, carries baubles and presents, and digs through the snow with you. Code in `js/christmas/` (`xm.js` = calendar + runner, `games1-4.js` = the 24 games).
+The default theme: snowy menu, Christmas logo, music and costumes. The hub is an Advent calendar with 24 doors in a shuffled order. Each door opens on its day in December (German time) and hides three quick WarioWare-style microgames (each door always has the same three, so you can practise). Every microgame flashes a one-word command, then a fuse burns down: one mistake or running out of time and you start the door over. Beat all three in a row and the door swings open to reveal a word. Opened doors can be replayed any time and are saved on your account. In most games the cat acts out what you tap: it jumps at lights, bells, stars and cookies, carries baubles and presents, and digs through the snow with you. Code in `js/christmas/` (`xm.js` = calendar + runner, `games1-4.js` = the 24 games).
 
 ## Halloween event
 

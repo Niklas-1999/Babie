@@ -1,6 +1,6 @@
-// Christmas Advent calendar: 24 doors, each hides a tiny minigame and a word.
+// Christmas Advent calendar: 24 doors, each hides 3 quick WarioWare-style microgames and a word.
 // This file has the calendar logic (dates, doors, saving), shared Christmas drawings
-// and the runner that plays the minigames. The games live in games1..4.js.
+// and the runner that plays the microgames. The games live in games1..4.js.
 (() => {
   'use strict';
   const XM = (window.XM = window.XM || { games: {} });
@@ -20,6 +20,17 @@
 
   // Doors are shuffled like on a real calendar (this is the order on screen)
   XM.LAYOUT = [14, 3, 22, 8, 1, 17, 10, 19, 5, 12, 23, 7, 20, 2, 16, 9, 6, 13, 4, 21, 11, 18, 15, 24];
+
+  // The 3 microgames behind each door, played in this order (fixed, so you can practise them).
+  // Every game is used exactly 3 times, each door includes its own game, two doors never share
+  // more than one game, and doors on neighbouring days or next to each other on the calendar
+  // (portrait 4x6 and landscape 8x3) never share a game. Found once with a seeded search.
+  XM.DOORS = [null,
+    [13, 1, 10], [9, 2, 24], [20, 18, 3], [17, 4, 22], [19, 5, 21], [16, 23, 6], [7, 15, 24], [11, 2, 8],
+    [18, 14, 9], [4, 21, 10], [19, 17, 11], [12, 8, 15], [3, 7, 13], [23, 22, 14], [15, 10, 5], [20, 11, 16],
+    [17, 7, 6], [1, 18, 8], [12, 3, 19], [4, 20, 14], [2, 21, 13], [16, 22, 9], [5, 23, 1], [24, 6, 12],
+  ];
+  XM.CMD_TIME = 0.95;                   // how long the command ("Catch!") shows before a game starts
 
   const TAU = Math.PI * 2;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -324,8 +335,14 @@
     let day = 0;
     let cat = 'mallow';
     let game = null;
-    let state = 'play';         // play | won | failed
+    let list = [];              // the door's 3 game ids
+    let idx = 0;                // which of them is running
+    let def = null;             // XM.games[list[idx]]
+    let state = 'cmd';          // cmd (showing the command) | play | won | failed
     let stateT = 0;
+    let timeLeft = 0, timeMax = 1, lastTick = 0;
+    let failWhy = '';
+    let hoppers = [];           // hopping cats of the running game (a win may still be on its way)
     let paused = false;
     let t = 0;
     let parts = [], texts = [], banners = [], flakes = [];
@@ -350,18 +367,28 @@
       dist: (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by),
       progress(n, total) { setInfo(Math.min(n, total) + ' / ' + total); },
       info(s) { setInfo(s); },
+      // this microgame is beaten (the last one of the door opens it)
       win() {
         if (state !== 'play') return;
         state = 'won'; stateT = 0;
-        sfx.levelUp();
-        env.confetti(env.w / 2, env.h * 0.45);
-        banners.push({ text: tr('xm.win'), color: '#ffd23f', t: 0, life: 9 });
+        if (idx >= list.length - 1) {
+          sfx.levelUp();
+          env.confetti(env.w / 2, env.h * 0.45);
+          banners.push({ text: tr('xm.win'), color: '#ffd23f', t: 0, life: 9 });
+        } else {
+          sfx.heal();
+          env.burst(env.w / 2, env.h * 0.42, 24, '#ffe066', 260, { star: true });
+          banners.push({ text: tr('xm.nice'), color: '#9be879', t: 0, life: 9 });
+        }
       },
-      fail() {
+      // one mistake (or the fuse burned down): the door starts over from its first game
+      fail(why) {
         if (state !== 'play') return;
         state = 'failed'; stateT = 0;
+        failWhy = why || '';
         sfx.hurt();
-        banners.push({ text: tr('xm.again'), color: '#ff8fa3', t: 0, life: 9 });
+        banners.push({ text: tr(why === 'time' ? 'xm.timeUp' : 'xm.oops'), color: '#ff8fa3', t: 0, life: 9 });
+        banners.push({ text: tr('xm.again'), color: '#fff', t: 0, life: 9, small: true, y: 0.54 });
       },
       say(text, color) { banners.push({ text, color: color || '#fff', t: 0, life: 1.2, small: true }); },
       shake(a) { shakeA = Math.min(12, shakeA + a); },
@@ -426,6 +453,7 @@
         const p0 = home();
         const c = { x: p0[0], y: p0[1], facing: o.homeFacing || 1, state: 'home', u: 0, landT: 0, stayPose: 'idle' };
         let from = [0, 0], to = [0, 0], dur = 0.3, arc = 40, then = 'back', wait = 0.12, onLand = null, toHome = false;
+        hoppers.push(c);
         function launch(tx, ty, opt) {
           from = [c.x, c.y]; to = [tx, ty];
           const d = Math.hypot(tx - c.x, ty - c.y);
@@ -472,6 +500,7 @@
           }
         };
         Object.defineProperty(c, 'busy', { get: () => c.state === 'air' });
+        Object.defineProperty(c, 'pending', { get: () => !!onLand });   // something happens when it lands
         Object.defineProperty(c, 'atHome', { get: () => c.state === 'home' });
         // where the front paws are (for carrying things)
         c.paws = (h = size()) => (c.state === 'home' && (o.homePose || 'sitting') === 'sitting')
@@ -504,33 +533,46 @@
     function start(d, catKey) {
       day = d;
       cat = catKey;
+      list = XM.DOORS[day];
+      idx = 0;
       newGame();
       mode = 'run';
       paused = false;
       showXm(null);
       api.showScreen(null);
       $('xm-hud').classList.remove('hidden');
-      $('xm-day').textContent = tr('xm.door', { n: day });
-      $('xm-hint-text').textContent = tr('xm.g' + day + '.hint');
-      $('xm-hint').classList.remove('fade');
-      setTimeout(() => $('xm-hint').classList.add('fade'), 3200);
       if (api.onRunChange) api.onRunChange();
     }
 
+    let hintTimer = 0;
+    // set up microgame number `idx` of this door and show its command
     function newGame() {
-      state = 'play';
+      def = XM.games[list[idx]];
+      state = 'cmd';
       stateT = 0;
       t = 0;
       parts = []; texts = []; banners = [];
       shakeA = 0;
       pointerId = null;
+      keys.left = keys.right = false;
       hud.info = null;
       setInfo('');
       flakes = [];
-      const def = XM.games[day];
+      hoppers = [];
+      timeMax = timeLeft = def.time || 8;
+      lastTick = Math.ceil(timeLeft);
       game = def.make(env);
       if (def.snow) for (let i = 0; i < 40; i++) flakes.push(newFlake(true));
+      syncDay();
+      $('xm-hint-text').textContent = tr('xm.g' + list[idx] + '.hint');
+      $('xm-hint').classList.remove('fade');
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => $('xm-hint').classList.add('fade'), 2600);
+      sfx.popup();
     }
+    function syncDay() { $('xm-day').textContent = tr('xm.door', { n: day }) + ' · ' + (idx + 1) + '/' + list.length; }
+    // back to the first game of the door (after a fail, or from the pause menu)
+    function restartDoor() { idx = 0; newGame(); }
 
     function newFlake(anywhere) {
       return { x: Math.random() * view.cssW, y: anywhere ? Math.random() * view.cssH : -10, r: rand(1, 3.2), s: rand(20, 55), p: rand(0, TAU) };
@@ -558,7 +600,7 @@
     }
 
     function pause() {
-      if (mode !== 'run' || paused || state !== 'play') return;
+      if (mode !== 'run' || paused || (state !== 'play' && state !== 'cmd')) return;
       paused = true;
       pointerId = null;
       keys.left = keys.right = false;
@@ -575,6 +617,17 @@
       if (!frozen) {
         t += dt;
         stateT += dt;
+        if (state === 'cmd' && stateT >= XM.CMD_TIME) { state = 'play'; stateT = 0; sfx.go(); }
+        if (state === 'play') {
+          timeLeft -= dt;
+          const sec = Math.ceil(timeLeft);
+          if (sec < lastTick) { lastTick = sec; if (sec <= 3 && sec > 0) sfx.tick(); }
+          if (timeLeft <= 0) {
+            timeLeft = 0;
+            if (def.survive) env.win();
+            else if (!hoppers.some((h) => h.pending)) env.fail('time');   // a cat still in the air may win it
+          }
+        }
         if (state === 'play' || state === 'won') game.update(dt);
         shakeA = Math.max(0, shakeA - dt * 30);
         for (const q of parts) { q.t += dt; q.vx *= Math.exp(-2 * dt); q.vy = q.vy * Math.exp(-2 * dt) + q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; }
@@ -587,8 +640,11 @@
           f.y += f.s * dt; f.x += Math.sin(t + f.p) * 12 * dt;
           if (f.y > view.cssH + 5) Object.assign(f, newFlake(false));
         }
-        if (state === 'won' && stateT > 1.9) { finishWin(); return; }
-        if (state === 'failed' && stateT > 1.4) newGame();
+        if (state === 'won' && stateT > (idx >= list.length - 1 ? 1.9 : 0.9)) {
+          if (idx >= list.length - 1) { finishWin(); return; }
+          idx++; newGame();
+        }
+        if (state === 'failed' && stateT > 1.5) restartDoor();
       }
       const s = view.dpr;
       const sx = shakeA ? rand(-1, 1) * shakeA : 0, sy = shakeA ? rand(-1, 1) * shakeA : 0;
@@ -598,7 +654,81 @@
       ctx.fillStyle = 'rgba(255,255,255,0.85)';
       for (const f of flakes) { ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, TAU); ctx.fill(); }
       drawFx();
+      drawFuse();
+      if (state === 'cmd') drawCommand();
       drawBanners();
+    }
+
+    // WarioWare-style fuse along the bottom: it burns down while you play
+    function drawFuse() {
+      const w = view.cssW, y = view.cssH - 24, br = 11;
+      const x0 = 16 + br * 2, x1 = w - 18;
+      const f = clamp(timeLeft / timeMax, 0, 1);
+      const xe = x0 + (x1 - x0) * f;
+      const hurry = state === 'play' && timeLeft <= 3;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
+      if (f > 0) {
+        ctx.strokeStyle = def.survive ? '#9be879' : '#e9d3a0'; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(xe, y); ctx.stroke();
+        ctx.strokeStyle = 'rgba(90,50,20,0.55)'; ctx.lineWidth = 5; ctx.setLineDash([3, 6]);
+        ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(xe, y); ctx.stroke(); ctx.setLineDash([]);
+        // the spark
+        const pulse = 1 + 0.25 * Math.sin(t * (hurry ? 30 : 16));
+        const g = ctx.createRadialGradient(xe, y, 1, xe, y, 14 * pulse);
+        g.addColorStop(0, hurry ? 'rgba(255,120,90,1)' : 'rgba(255,240,170,1)'); g.addColorStop(1, 'rgba(255,170,60,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(xe, y, 14 * pulse, 0, TAU); ctx.fill();
+        art.star(ctx, xe, y, 6 * pulse, '#fff6c8', t * 9, 4, 0.35);
+        if (state === 'play' && Math.random() < 0.5) parts.push({ x: xe, y, vx: rand(-60, 30), vy: rand(-90, -20), t: 0, life: rand(0.2, 0.4), r: rand(1, 2), c: '#ffd27a', g: 300, star: false });
+      }
+      // the bomb: a dark bauble with a tiny bow
+      const bx = 16 + br, by = y;
+      const shake = hurry ? Math.sin(t * 40) * 1.5 : 0;
+      art.bauble(ctx, bx + shake, by, br, def.survive ? '#3f7a4a' : '#3a3f55');
+      ctx.fillStyle = '#d62839';
+      ctx.beginPath(); ctx.ellipse(bx + shake - 4, by - br * 1.35, 4, 2.5, -0.5, 0, TAU); ctx.ellipse(bx + shake + 4, by - br * 1.35, 4, 2.5, 0.5, 0, TAU); ctx.fill();
+    }
+
+    // the command, flashed before each microgame
+    function drawCommand() {
+      const w = view.cssW, h = view.cssH, m = Math.min(w, h);
+      const k = stateT / XM.CMD_TIME;
+      ctx.fillStyle = `rgba(10, 12, 35, ${0.5 * Math.min(1, k * 5) * Math.min(1, (1 - k) * 6)})`;
+      ctx.fillRect(0, 0, w, h);
+      const pop = k < 0.18 ? 0.4 + k / 0.18 * 0.75 : 1.15 - Math.min(0.15, (k - 0.18) * 0.6);
+      const fade = Math.min(1, (1 - k) * 6);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.translate(w / 2, h * 0.4);
+      ctx.rotate(-0.05);
+      ctx.scale(pop, pop);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      const text = tr('xm.c' + list[idx]);
+      let size = Math.round(m * 0.15);
+      ctx.font = `700 ${size}px "Mountains of Christmas", Fredoka, sans-serif`;
+      const tw = ctx.measureText(text).width;
+      if (tw > w * 0.84) { size = Math.floor(size * w * 0.84 / tw); ctx.font = `700 ${size}px "Mountains of Christmas", Fredoka, sans-serif`; }
+      ctx.lineWidth = size * 0.18; ctx.strokeStyle = 'rgba(40, 8, 16, 0.9)';
+      ctx.strokeText(text, 0, 0);
+      ctx.fillStyle = '#ffe066'; ctx.fillText(text, 0, 0);
+      ctx.restore();
+      // the 3 games of this door: done ones get a tick, the current one is big
+      ctx.save();
+      ctx.globalAlpha = fade;
+      const r = Math.max(18, m * 0.06), gap = r * 2.7, cy = h * 0.4 + m * 0.16;
+      list.forEach((g, i) => {
+        const x = w / 2 + (i - (list.length - 1) / 2) * gap;
+        const cur = i === idx, rr2 = cur ? r * 1.2 : r;
+        ctx.fillStyle = i < idx ? 'rgba(80, 170, 100, 0.95)' : cur ? 'rgba(255, 248, 236, 0.97)' : 'rgba(255, 255, 255, 0.35)';
+        ctx.beginPath(); ctx.arc(x, cy, rr2, 0, TAU); ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = cur ? '#ffd23f' : 'rgba(255,255,255,0.6)'; ctx.stroke();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = `${Math.round(rr2 * 1.05)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+        ctx.fillStyle = '#fff';
+        ctx.fillText(i < idx ? '✔' : XM.games[g].icon, x, cy + 1);
+      });
+      ctx.restore();
     }
 
     function drawFx() {
@@ -634,7 +764,7 @@
         const fade = b.life - b.t < 0.3 ? (b.life - b.t) / 0.3 : 1;
         ctx.save();
         ctx.globalAlpha = Math.max(0, fade);
-        ctx.translate(view.cssW / 2, view.cssH * (b.small ? 0.3 : 0.42));
+        ctx.translate(view.cssW / 2, view.cssH * (b.y || (b.small ? 0.3 : 0.42)));
         ctx.scale(pop, pop);
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         const size = Math.round(Math.min(view.cssW, view.cssH) * (b.small ? 0.08 : 0.13));
@@ -684,7 +814,7 @@
     $('xm-btn-pause').addEventListener('click', pause);
     $('xm-btn-sound').addEventListener('click', () => { api.setMuted(!audio.muted); syncSound(); });
     $('xm-resume').addEventListener('click', resume);
-    $('xm-restart').addEventListener('click', () => { paused = false; showXm(null); newGame(); });
+    $('xm-restart').addEventListener('click', () => { paused = false; showXm(null); restartDoor(); });
     $('xm-quit').addEventListener('click', () => { quit(); api.toHub(); });
     function syncSound() { $('xm-btn-sound').classList.toggle('muted', audio.muted); }
 
@@ -780,9 +910,18 @@
     function openModal(d, isOpen) {
       modalDay = d;
       $('xm-m-day').textContent = tr('xm.door', { n: d });
-      $('xm-m-icon').textContent = XM.games[d].icon;
-      $('xm-m-name').textContent = tr('xm.g' + d + '.name');
-      $('xm-m-desc').textContent = tr('xm.g' + d + '.desc');
+      // the door's 3 microgames, in the order they're played
+      const box = $('xm-m-games');
+      box.innerHTML = '';
+      XM.DOORS[d].forEach((g, i) => {
+        const chip = document.createElement('div');
+        chip.className = 'xm-m-game';
+        chip.style.animationDelay = (i * 0.08) + 's';
+        const ic = document.createElement('span'); ic.className = 'xm-m-game-ico'; ic.textContent = XM.games[g].icon;
+        const nm = document.createElement('span'); nm.textContent = tr('xm.g' + g + '.name');
+        chip.append(ic, nm);
+        box.appendChild(chip);
+      });
       const word = $('xm-m-word');
       word.classList.toggle('hidden', !isOpen);
       word.textContent = XM.WORDS[d - 1];
@@ -801,7 +940,7 @@
 
     return {
       get active() { return mode !== 'off'; },
-      get running() { return mode === 'run' && state === 'play'; },
+      get running() { return mode === 'run' && (state === 'play' || state === 'cmd'); },
       start,
       quit,
       pause,
@@ -809,8 +948,15 @@
       refresh,
       syncSound,
       closeModal: () => showXm(null),
-      onLanguage() { if (mode === 'run') { $('xm-day').textContent = tr('xm.door', { n: day }); } },
-      debug: { env, get game() { return game; }, get state() { return state; }, win: () => env.win(), start },
+      onLanguage() { if (mode === 'run') syncDay(); },
+      debug: {
+        env, start,
+        get game() { return game; }, get state() { return state; }, get idx() { return idx; }, get list() { return list; },
+        get timeLeft() { return timeLeft; },
+        win: () => env.win(),
+        // jump straight to microgame i of the current door (for testing)
+        goto(i) { idx = i; newGame(); },
+      },
     };
   };
 })();

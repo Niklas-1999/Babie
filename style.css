@@ -1285,7 +1285,14 @@ h2 { font-size: 32px; margin-bottom: 8px; }
 
 /* ---------- door card ---------- */
 .xm-panel { max-width: 400px; }
-.xm-m-icon { font-size: 54px; line-height: 1.1; margin: 4px 0 2px; animation: bob 1.4s ease-in-out infinite; }
+.xm-m-games { display: flex; flex-direction: column; gap: 6px; margin: 6px auto 10px; max-width: 280px; }
+.xm-m-game {
+  display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 8px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.18);
+  font-weight: 600; font-size: 16px; text-align: left;
+  animation: pop-in 0.35s cubic-bezier(.2, .9, .3, 1.3) both;
+}
+.xm-m-game-ico { font-size: 22px; width: 30px; text-align: center; flex-shrink: 0; }
 .xm-m-word {
   margin: -6px auto 12px; padding: 8px 16px; display: inline-block; border-radius: 14px;
   font-family: "Mountains of Christmas", "Fredoka", sans-serif; font-weight: 700; font-size: 30px; color: #7a1020;
@@ -1304,7 +1311,7 @@ h2 { font-size: 32px; margin-bottom: 8px; }
 #xm-btn-sound .cross { display: none; }
 #xm-btn-sound.muted .cross { display: inline; }
 #xm-btn-sound.muted .wave { display: none; }
-#xm-hint { bottom: calc(26px + var(--safe-bottom)); background: rgba(13, 27, 58, 0.82); border-color: rgba(255, 207, 74, 0.45); }
+#xm-hint { bottom: calc(48px + var(--safe-bottom)); background: rgba(13, 27, 58, 0.82); border-color: rgba(255, 207, 74, 0.45); }
 
 /* landscape: 8 doors per row */
 @media (orientation: landscape) {
@@ -1315,7 +1322,9 @@ h2 { font-size: 32px; margin-bottom: 8px; }
 }
 @media (max-height: 500px) {
   .xm-panel { max-width: 640px; }
-  .xm-m-icon { font-size: 32px; margin: 0; }
+  .xm-m-games { flex-direction: row; flex-wrap: wrap; justify-content: center; max-width: none; margin: 2px auto 6px; gap: 6px; }
+  .xm-m-game { font-size: 14px; padding: 4px 10px 4px 6px; }
+  .xm-m-game-ico { font-size: 18px; width: 22px; }
   .xm-m-word { font-size: 22px; padding: 4px 12px; margin: -4px auto 6px; }
   .xm-cats { margin-bottom: 8px; }
   .xm-cats .cat-img { height: 58px; }

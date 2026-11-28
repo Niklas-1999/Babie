@@ -5,12 +5,13 @@
   const TAU = Math.PI * 2;
 
   // 7 · Sled Ride: tap to jump over 6 obstacles
+  // (microgame: survive until the fuse burns down; one crash = fail)
   XM.games[7] = {
-    icon: '🛷', snow: true,
+    icon: '🛷', snow: true, time: 8, survive: true,
     make(env) {
       const { ctx, art, rand } = env;
-      const GOAL = 6, G = 1900;
-      let passed = 0, scroll = 0, spawnT = 1.2;
+      const G = 1900;
+      let passed = 0, scroll = 0, spawnT = 0.9;
       const obs = [];
       const cat = { y: 0, vy: 0, air: false, hurt: 0 };
       const ground = () => env.h * 0.8;
@@ -20,7 +21,7 @@
           scroll += speed * dt;
           spawnT -= dt;
           if (spawnT <= 0) {
-            spawnT = rand(1.3, 1.9);
+            spawnT = rand(1.05, 1.5);
             const kind = ['rock', 'snowman', 'log'][Math.floor(Math.random() * 3)];
             obs.push({ x: env.w + 40, kind, w: env.u * (kind === 'log' ? 14 : 10), h: env.u * (kind === 'snowman' ? 13 : 8), done: false, hit: false });
           }
@@ -34,15 +35,16 @@
             o.x -= speed * dt;
             const bottom = ground() + cat.y;
             if (!o.hit && !o.done && o.x - o.w / 2 < cx + cw / 2 && o.x + o.w / 2 > cx - cw / 2 && bottom > ground() - o.h + 4) {
-              o.hit = true; cat.hurt = 0.7; env.sfx.hurt(); env.shake(5); env.burst(cx, ground() - env.u * 6, 12, '#ffffff', 160);
+              o.hit = true; cat.hurt = 0.7; env.shake(5); env.burst(cx, ground() - env.u * 6, 12, '#ffffff', 160);
+              env.fail();
             }
             if (!o.done && o.x + o.w / 2 < cx - cw / 2) {
               o.done = true;
-              if (!o.hit) { passed++; env.sfx.tick(); env.text(cx, ground() - env.u * 26, '+1', '#9be879'); if (passed >= GOAL) env.win(); }
+              if (!o.hit) { passed++; env.sfx.tick(); env.text(cx, ground() - env.u * 26, '+1', '#9be879'); }
             }
           }
           while (obs.length && obs[0].x < -60) obs.shift();
-          env.progress(passed, GOAL);
+          env.info('');
         },
         render() {
           art.night(ctx, env.w, env.h, env.t, 0.8);
@@ -74,16 +76,17 @@
           env.sfx.whoosh();
         },
         key(code) { if (code === 'Space' || code === 'ArrowUp') { this.down(); return true; } return false; },
+        debug: () => ({ obs, cat, x: env.w * 0.25 }),
       };
     },
   };
 
   // 8 · Deck the Tree: tap a bauble (the cat hops over to it), then tap the tree to hang it up
   XM.games[8] = {
-    icon: '🎄',
+    icon: '🎄', time: 11,
     make(env) {
       const { ctx, art } = env;
-      const COLORS = ['#ff5d5d', '#ffd23f', '#5db4ff', '#c58bff', '#ff9fbf'];
+      const COLORS = ['#ff5d5d', '#ffd23f', '#5db4ff', '#c58bff'];
       const balls = COLORS.map((c, i) => ({ c, i, placed: false, held: false, x: 0, y: 0 }));
       let sel = null, placed = 0, nope = 0;
       const treeGeo = () => {
@@ -91,7 +94,7 @@
         const H = Math.min(env.h * 0.58, env.w * 1.05);
         return { fy, H, x: env.w / 2, top: fy - H * 0.95, base: fy - H * 0.12, half: H * 0.42 };
       };
-      const home = (i) => [env.w * (0.18 + i * 0.16), env.h * 0.88];
+      const home = (i) => [env.w * (0.2 + i * 0.2), env.h * 0.88];
       const catH = () => env.u * 14;
       const cat = env.hopper(() => [env.w * 0.86, treeGeo().fy + 4], { size: catH });
       // feet position so the cat's paws end up at (x, y)
@@ -162,7 +165,7 @@
 
   // 9 · Build a Snowman: tap a thing (the cat sits down next to it), then tap the snowman to put it on
   XM.games[9] = {
-    icon: '⛄', snow: true,
+    icon: '⛄', snow: true, time: 11,
     make(env) {
       const { ctx, art } = env;
       const ITEMS = ['hat', 'scarf', 'nose', 'eyes'];
@@ -248,11 +251,11 @@
 
   // 10 · Shooting Stars: tap 8 shooting stars before they're gone
   XM.games[10] = {
-    icon: '🌠',
+    icon: '🌠', time: 8,
     make(env) {
       const { ctx, art, rand } = env;
-      const GOAL = 8;
-      let got = 0, spawnT = 0.4;
+      const GOAL = 5;
+      let got = 0, spawnT = 0.2;
       let stars = [];
       const cat = env.hopper(() => [env.w / 2, env.h * 0.93], { size: () => env.u * 17 });
       return {
@@ -309,16 +312,16 @@
 
   // 11 · Hide & Seek: follow the stocking with the toy mouse (two rounds)
   XM.games[11] = {
-    icon: '🧦',
+    icon: '🧦', time: 8,
     make(env) {
       const { ctx, art } = env;
-      const ROUNDS = [{ swaps: 5, time: 0.32 }, { swaps: 7, time: 0.24 }];
+      const ROUNDS = [{ swaps: 6, time: 0.28 }];
       let round = 0;
       let socks, mouse, phase, phaseT, swaps, swap, reveal;
       function setup() {
         socks = [0, 1, 2].map((i) => ({ slot: i, from: i, to: i }));
         mouse = Math.floor(Math.random() * 3);
-        phase = 'show'; phaseT = 1.1; swaps = ROUNDS[round].swaps; swap = null; reveal = -1;
+        phase = 'show'; phaseT = 0.9; swaps = ROUNDS[round].swaps; swap = null; reveal = -1;
       }
       setup();
       const cat = env.hopper(() => [env.w * 0.12, env.h * 0.95], { size: () => env.u * 15 });
@@ -383,11 +386,7 @@
               env.sfx.whoosh();
             }
           }
-          if (phase === 'reveal' && phaseT <= 0) {
-            if (reveal === mouse) { round++; if (round >= ROUNDS.length) { env.win(); phase = 'end'; } else setup(); }
-            else setup();
-          }
-          env.info(phase === 'pick' ? env.tr('xm.whereMouse') : (round + 1) + ' / ' + ROUNDS.length);
+          env.info(phase === 'pick' ? env.tr('xm.whereMouse') : '');
         },
         render() {
           art.room(ctx, env.w, env.h, env.t, 0.86);
@@ -418,26 +417,38 @@
             if (Math.abs(x - sx) < s * 0.55 && Math.abs(y - sy) < s * 0.7) {
               // the cat pounces on the stocking, then we see what's inside
               phase = 'jump';
-              cat.jumpTo(sx, sy, { body: true, wait: 0.9, onLand: () => {
-                reveal = k; phase = 'reveal'; phaseT = 1.2;
+              cat.jumpTo(sx, sy, { body: true, wait: 0.5, onLand: () => {
+                reveal = k; phase = 'reveal';
                 env.shake(2);
-                if (k === mouse) { env.sfx.levelUp(); env.sparkle(sx, sy - s * 0.5, '#ffe066'); if (round < ROUNDS.length - 1) env.say(env.tr('xm.great'), '#9be879'); }
-                else { env.sfx.hurt(); env.say(env.tr('xm.oops'), '#ffb3c7'); }
+                if (k === mouse) { env.sparkle(sx, sy - s * 0.5, '#ffe066'); env.win(); }
+                else env.fail();
               } });
               return;
             }
           }
         },
+        debug: () => ({ phase, pos: sockPos(mouse) }),
       };
     },
   };
 
-  // 12 · Candy Cane Ninja: swipe to slice 10 flying candy canes
+  // 12 · Candy Cane Ninja: slice 6 candy canes, but never a lump of coal
   XM.games[12] = {
-    icon: '🍬', snow: true,
+    icon: '🍬', snow: true, time: 9,
     make(env) {
       const { ctx, art, rand } = env;
-      const GOAL = 10, G = 900;
+      const GOAL = 6, G = 900;
+      let thrown = 0;
+      function lump(x, y, r, rot) {
+        ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+        ctx.fillStyle = '#26232b';
+        ctx.beginPath();
+        for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, k = r * (0.8 + 0.2 * Math.sin(i * 2.7)); ctx.lineTo(Math.cos(a) * k, Math.sin(a) * k); }
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.3, r * 0.25, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#ff6a3d'; ctx.beginPath(); ctx.arc(r * 0.25, r * 0.2, r * 0.1, 0, TAU); ctx.fill();
+        ctx.restore();
+      }
       let got = 0, spawnT = 0.3, canes = [], halves = [], trail = [], last = null;
       const cat = env.hopper(() => [env.w / 2, env.h * 0.97], { size: () => env.u * 16, silent: true });
       return {
@@ -445,10 +456,13 @@
           cat.update(dt);
           spawnT -= dt;
           if (spawnT <= 0) {
-            spawnT = rand(0.65, 0.95);
+            spawnT = rand(0.45, 0.7);
             const x = rand(env.w * 0.15, env.w * 0.85);
             const peak = rand(env.h * 0.25, env.h * 0.45);
-            canes.push({ x, y: env.h + 30, vx: (env.w / 2 - x) * rand(0.2, 0.5), vy: -Math.sqrt(2 * G * (env.h + 30 - peak)), rot: rand(0, TAU), vr: rand(-4, 4) });
+            // every few throws is a lump of coal (never the first one)
+            const coal = thrown > 0 && Math.random() < 0.3;
+            thrown++;
+            canes.push({ x, y: env.h + 30, coal, vx: (env.w / 2 - x) * rand(0.2, 0.5), vy: -Math.sqrt(2 * G * (env.h + 30 - peak)), rot: rand(0, TAU), vr: rand(-4, 4) });
           }
           for (const c of [...canes, ...halves]) { c.vy += G * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt; }
           canes = canes.filter((c) => !c.cut && c.y < env.h + 60);
@@ -460,7 +474,7 @@
         render() {
           art.night(ctx, env.w, env.h, env.t, 0.9);
           const L = env.u * 14;
-          for (const c of canes) art.candyCane(ctx, c.x, c.y, L, c.rot);
+          for (const c of canes) { if (c.coal) lump(c.x, c.y, L * 0.42, c.rot); else art.candyCane(ctx, c.x, c.y, L, c.rot); }
           for (const h of halves) {
             ctx.save(); ctx.beginPath(); ctx.rect(h.x - L, h.y - L, L * 2, L * 2); ctx.clip();
             ctx.globalAlpha = 0.85; art.candyCane(ctx, h.x, h.y, L * 0.6, h.rot); ctx.restore();
@@ -483,7 +497,15 @@
             const dx = x - last.x, dy = y - last.y, l2 = dx * dx + dy * dy || 1;
             const k = Math.max(0, Math.min(1, ((c.x - last.x) * dx + (c.y - last.y) * dy) / l2));
             if (Math.hypot(c.x - (last.x + dx * k), c.y - (last.y + dy * k)) < env.u * 9) {
-              c.cut = true; got++;
+              c.cut = true;
+              if (c.coal) {
+                // sliced the coal: puff of soot, game over
+                env.burst(c.x, c.y, 24, '#3a3540', 220); env.shake(5);
+                cat.jumpTo(c.x, c.y, { body: true, wait: 0.1, dur: 0.2 });
+                env.fail();
+                return;
+              }
+              got++;
               cat.jumpTo(c.x, c.y, { body: true, wait: 0.05, dur: 0.2 });
               env.sfx.swipe(); env.burst(c.x, c.y, 12, '#ff6b6b', 180, { star: true });
               for (const s of [-1, 1]) halves.push({ x: c.x, y: c.y, vx: c.vx + s * 120, vy: c.vy * 0.4, rot: c.rot, vr: s * 6 });
@@ -493,6 +515,7 @@
           last = { x, y };
         },
         up() { last = null; },
+        debug: () => ({ canes: canes.map((c) => ({ x: c.x, y: c.y, coal: c.coal })) }),
       };
     },
   };

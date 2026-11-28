@@ -14,10 +14,10 @@
 
   // 13 · Ice Floe: glide around a floating ice floe and collect 8 stars without sliding into the water
   XM.games[13] = {
-    icon: '⛸️', snow: true,
+    icon: '⛸️', snow: true, time: 12,
     make(env) {
       const { ctx, art, rand } = env;
-      const GOAL = 8;
+      const GOAL = 5;
       const floe = () => ({ x: env.w / 2, y: env.h * 0.6 + Math.sin(env.t * 1.3) * 2, rx: Math.min(env.w * 0.4, env.h * 0.5), ry: Math.min(env.h * 0.24, env.w * 0.36) });
       // wobbly outline: radius factor for each angle (same for drawing and for falling off)
       const edge = (a) => 1 + 0.05 * Math.sin(3 * a + 1) + 0.035 * Math.sin(5 * a + 2) + 0.02 * Math.sin(9 * a);
@@ -123,11 +123,12 @@
   };
 
   // 14 · Chimney Delivery: drop gifts from the sleigh into 5 chimneys
+  // (microgame: deliver 3; a gift that misses the chimney = fail)
   XM.games[14] = {
-    icon: '🏠', snow: true,
+    icon: '🏠', snow: true, time: 13,
     make(env) {
       const { ctx, art, rand } = env;
-      const GOAL = 5, SPEED = 120;
+      const GOAL = 3, SPEED = 120;
       let houses = [], gifts = [], delivered = 0, nextX = 0;
       const ground = () => env.h * 0.86;
       function addHouse() {
@@ -158,7 +159,7 @@
                 if (delivered >= GOAL) env.win();
               }
             }
-            if (!g.done && g.y > ground() - env.u * 4) { g.done = true; g.gone = true; env.burst(g.x, ground(), 8, '#ffffff', 90); }
+            if (!g.done && g.y > ground() - env.u * 4) { g.done = true; g.gone = true; env.burst(g.x, ground(), 12, '#ffffff', 120); env.fail(); }
           }
           gifts = gifts.filter((g) => !g.gone);
           env.progress(delivered, GOAL);
@@ -186,7 +187,7 @@
           ctx.beginPath(); ctx.moveTo(s.x - env.u * 11, s.y + env.u * 4); ctx.lineTo(s.x + env.u * 9, s.y + env.u * 4); ctx.quadraticCurveTo(s.x + env.u * 13, s.y + env.u * 4, s.x + env.u * 12, s.y); ctx.stroke();
         },
         down() {
-          if (gifts.length >= 3) return;
+          if (gifts.length >= 2) return;
           const s = sleigh();
           gifts.push({ x: s.x, y: s.y + env.u * 4, vy: 60 });
           env.sfx.drop();
@@ -195,14 +196,14 @@
     },
   };
 
-  // 15 · Memory: find the 4 pairs
+  // 15 · Memory: the cards show for a moment, then find the 3 pairs. One wrong pair = fail
   XM.games[15] = {
-    icon: '🃏',
+    icon: '🃏', time: 10,
     make(env) {
       const { ctx, art } = env;
-      const KINDS = ['gift', 'bauble', 'star', 'bell'];
-      const deck = [...KINDS, ...KINDS].sort(() => Math.random() - 0.5).map((k) => ({ k, open: false, done: false, flip: 0 }));
-      let first = null, second = null, wait = 0, pairs = 0;
+      const KINDS = ['gift', 'bauble', 'star', 'bell'].sort(() => Math.random() - 0.5).slice(0, 3);
+      const deck = [...KINDS, ...KINDS].sort(() => Math.random() - 0.5).map((k) => ({ k, open: false, done: false, flip: 1 }));
+      let first = null, second = null, wait = 0, pairs = 0, peek = 1.8;
       const cat = env.hopper(() => [env.w * 0.88, env.h * 0.96], { size: () => env.u * 13 });
       // turn a card over (when the cat lands on it)
       function turn(c, i) {
@@ -214,10 +215,10 @@
           first.done = second.done = true; first = second = null; pairs++;
           env.sfx.note(660 + pairs * 110); env.sparkle(cx, cy, '#ffe066');
           if (pairs >= KINDS.length) env.win();
-        } else wait = 0.9;
+        } else { env.shake(3); env.fail(); }
       }
       const layout = () => {
-        const cols = 4, rows = 2;
+        const cols = 3, rows = 2;
         const cw = Math.min((env.w - 50) / cols, ((env.h - env.top - 120) / rows) * 0.72);
         const ch = cw / 0.72;
         const x0 = env.w / 2 - (cols * cw + (cols - 1) * 12) / 2, y0 = env.h * 0.55 - (rows * ch + 12) / 2;
@@ -232,7 +233,8 @@
       return {
         update(dt) {
           cat.update(dt);
-          for (const c of deck) c.flip += ((c.open || c.done ? 1 : 0) - c.flip) * Math.min(1, dt * 12);
+          if (peek > 0) { peek -= dt; if (peek <= 0) env.sfx.whoosh(); }
+          for (const c of deck) c.flip += ((c.open || c.done || peek > 0 ? 1 : 0) - c.flip) * Math.min(1, dt * 12);
           if (wait > 0) {
             wait -= dt;
             if (wait <= 0) { first.open = false; second.open = false; first = second = null; }
@@ -257,7 +259,7 @@
           cat.draw();
         },
         down(x, y) {
-          if (wait > 0 || second) return;
+          if (wait > 0 || second || peek > 0) return;
           const L = layout();
           // only two cards at a time (one may still be waiting for the cat)
           if (deck.filter((c) => c.pending).length + (first ? 1 : 0) >= 2) return;
@@ -274,12 +276,12 @@
     },
   };
 
-  // 16 · Odd Ornament: tap the bauble that looks different (5 rounds)
+  // 16 · Odd Ornament: smash the bauble that looks different (3 rounds); a wrong one = fail
   XM.games[16] = {
-    icon: '🔴',
+    icon: '🔴', time: 9,
     make(env) {
       const { ctx, art, rand } = env;
-      const DIFF = [70, 55, 45, 36, 30];
+      const DIFF = [60, 45, 35];
       let round = 0, odd = 0, base = 0, wobble = -1, wobbleT = 0, hue = 0, busy = false, broken = -1, brokenT = 0;
       function setup() { broken = -1; busy = false; odd = Math.floor(Math.random() * 9); base = rand(0, 360); hue = (base + DIFF[round] * (Math.random() < 0.5 ? 1 : -1) + 360) % 360; }
       setup();
@@ -328,21 +330,23 @@
                 round++;
                 env.sfx.note(523 + round * 90);
                 if (round >= DIFF.length) env.win();
-              } else { wobble = i; wobbleT = 0.4; env.sfx.rattle(); busy = false; }
+              } else { wobble = i; wobbleT = 0.4; env.sfx.rattle(); env.fail(); }
             } });
             return;
           }
         },
+        debug: () => ({ odd, busy, round, pos: pos(odd) }),
       };
     },
   };
 
   // 17 · Count the Presents: watch the gifts fall into the sack and pick the number (3 rounds)
+  // (microgame: one round; a wrong number = fail)
   XM.games[17] = {
-    icon: '🔢',
+    icon: '🔢', time: 8,
     make(env) {
       const { ctx, art } = env;
-      const RANGES = [[3, 5], [4, 6], [5, 8]];
+      const RANGES = [[4, 7]];
       let round = 0, n = 0, dropped = 0, dropT = 0, falling = [], choices = [], phase = 'drop', bad = -1, badT = 0;
       const COLORS = ['#d62839', '#2f9e4f', '#3d6fd8', '#9b5cf0', '#ff8a1f'];
       function setup(same) {
@@ -366,7 +370,7 @@
             falling = falling.filter((g) => { if (g.y > sy - env.u * 4) { env.sfx.pick(); return false; } return true; });
             if (dropped >= n && !falling.length && dropT <= 0) phase = 'ask';
           }
-          env.info(phase === 'ask' ? env.tr('xm.howMany') + ' · ' + (round + 1) + ' / 3' : (round + 1) + ' / 3');
+          env.info(phase === 'ask' ? env.tr('xm.howMany') : '');
         },
         render() {
           art.room(ctx, env.w, env.h, env.t, 0.8);
@@ -394,19 +398,20 @@
               env.sfx.note(659 + round * 100); env.sparkle(bx, by, '#ffe066');
               round++;
               if (round >= RANGES.length) { env.win(); phase = 'end'; } else { env.say(env.tr('xm.great'), '#9be879'); setup(); }
-            } else { bad = i; badT = 0.4; env.sfx.hurt(); env.say(env.tr('xm.watchAgain'), '#ffb3c7'); setTimeout(() => setup(true), 700); phase = 'wait'; }
+            } else { bad = i; badT = 0.4; phase = 'wait'; env.text(bx, by - r * 1.6, String(n), '#ffe066', 1.6); env.fail(); }
           });
         },
+        debug: () => ({ n, phase, buttons: choices.map((c, i) => [c, ...btn(i)]) }),
       };
     },
   };
 
   // 18 · Snow Shovel: scrape the snow away to find the surprise
   XM.games[18] = {
-    icon: '❄️',
+    icon: '❄️', time: 7,
     make(env) {
       const { ctx, art, rand } = env;
-      const GX = 10, GY = 14;
+      const GX = 10, GY = 14, GOAL = 0.75;
       let cells = new Array(GX * GY).fill(false), cleared = 0;
       let snow = null, sw = 0, sh = 0, last = null;
       // the cat digs along with your finger, then hops to its cosy spot when the snow is gone
@@ -432,7 +437,7 @@
       makeSnow();
       function scrape(x, y) {
         const g = snow.getContext('2d');
-        const r = Math.max(env.u * 9, 30);
+        const r = Math.max(env.u * 12, 40);
         g.globalCompositeOperation = 'destination-out';
         g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
         if (last) { g.lineWidth = r * 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(x, y); g.stroke(); }
@@ -448,7 +453,7 @@
         }
         if (Math.random() < 0.5) env.burst(x, y, 2, '#ffffff', 120, { grav: 400 });
         last = [x, y];
-        if (cleared / cells.length >= 0.85) {
+        if (cleared / cells.length >= GOAL) {
           snow = null; env.sfx.chest(); env.win();
           const [hx, hy] = spot();
           cat.jumpTo(hx, hy, { then: 'stay', stayPose: 'sitting' });
@@ -472,7 +477,7 @@
             dig.walkT += dt * 10;
           } else dig.moving = false;
           cat.update(dt);
-          env.info(Math.min(100, Math.round(cleared / cells.length / 0.85 * 100)) + '%');
+          env.info(Math.min(100, Math.round(cleared / cells.length / GOAL * 100)) + '%');
         },
         render() {
           // the surprise: a cozy corner with the tree, presents and the cat

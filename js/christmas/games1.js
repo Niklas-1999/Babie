@@ -1,23 +1,33 @@
 // Advent calendar minigames 1-6
+// Every game is a short WarioWare-style microgame: `time` is its time limit in seconds
+// (the runner draws the fuse and fails the game when it runs out; with `survive: true`
+// running out of time is a win instead). Games call env.win() / env.fail() themselves.
 (() => {
   'use strict';
   const XM = (window.XM = window.XM || { games: {} });
   const TAU = Math.PI * 2;
 
-  // 1 · Snowflake Catch: move the cat and catch 12 snowflakes
+  // 1 · Snowflake Catch: catch all 6 snowflakes; one hits the ground = fail
   XM.games[1] = {
-    icon: '❄️', snow: true,
+    icon: '❄️', snow: true, time: 10,
     make(env) {
       const { ctx, art, rand } = env;
-      const GOAL = 12;
-      let got = 0, spawnT = 0.3, flakes = [];
-      const cat = env.walker(0);
+      const GOAL = 6;
+      let got = 0, spawned = 0, spawnT = 0.3, flakes = [], lastX = 0;
+      const cat = env.walker(env.h * 0.92);
+      lastX = cat.x;
       return {
         update(dt) {
           cat.y = env.h * 0.92;
           cat.update(dt);
           spawnT -= dt;
-          if (spawnT <= 0) { spawnT = rand(0.9, 1.25); flakes.push({ x: rand(30, env.w - 30), y: env.top, vy: rand(250, 340), p: rand(0, TAU), rot: 0 }); }
+          if (spawnT <= 0 && spawned < GOAL) {
+            // never too far from the last one, so every flake can be reached
+            spawnT = rand(0.85, 1.05); spawned++;
+            const reach = env.w * 0.55;
+            lastX = Math.max(30, Math.min(env.w - 30, lastX + rand(-reach, reach)));
+            flakes.push({ x: lastX, y: env.top, vy: rand(250, 320), p: rand(0, TAU), rot: 0 });
+          }
           const ch = env.u * 20, cx = cat.x, cy = cat.y - ch * 0.5;
           for (const f of flakes) {
             f.y += f.vy * dt; f.x += Math.sin(env.t * 2 + f.p) * 30 * dt; f.rot += dt * 3;
@@ -26,8 +36,13 @@
               env.sfx.pickup(); env.sparkle(f.x, f.y, '#cfeaff');
               if (got >= GOAL) env.win();
             }
+            if (!f.got && !f.melt && f.y > env.h * 0.94) {
+              f.melt = true;
+              env.burst(f.x, env.h * 0.94, 10, '#cfeaff', 120, { dir: -Math.PI / 2, spread: 1.2 });
+              env.fail();
+            }
           }
-          flakes = flakes.filter((f) => !f.got && f.y < env.h + 20);
+          flakes = flakes.filter((f) => !f.got && !f.melt);
           env.progress(got, GOAL);
         },
         render() {
@@ -50,7 +65,7 @@
 
   // 2 · Tree Lights: tap the 8 bulbs to light up the tree
   XM.games[2] = {
-    icon: '💡',
+    icon: '💡', time: 7,
     make(env) {
       const { ctx, art } = env;
       const SPOTS = [[0, 0.2], [-0.45, 0.36], [0.42, 0.4], [-0.1, 0.52], [-0.62, 0.64], [0.58, 0.66], [-0.28, 0.84], [0.32, 0.88]];
@@ -120,12 +135,12 @@
     },
   };
 
-  // 3 · Gift Tower: drop the sliding gifts to stack 5 of them
+  // 3 · Gift Tower: drop the sliding gifts to stack 4 of them; one falls off = fail
   XM.games[3] = {
-    icon: '🎁',
+    icon: '🎁', time: 12,
     make(env) {
       const { ctx, art } = env;
-      const GOAL = 5;
+      const GOAL = 4;
       const COLORS = [['#d62839', '#ffd23f'], ['#2f9e4f', '#ffffff'], ['#3d6fd8', '#ffd23f'], ['#9b5cf0', '#ffffff'], ['#ff8a1f', '#d62839'], ['#e85d9a', '#ffffff']];
       let stack = [];
       let cur = null;
@@ -157,8 +172,8 @@
                   env.sfx.pick(); env.sparkle(f.x, f.y);
                   if (stack.length >= GOAL) env.win(); else next();
                 } else {
-                  f.miss = true; f.vx = Math.sign(f.x - below.x) * 220; env.sfx.hurt(); env.say(env.tr('xm.oops'), '#ffb3c7');
-                  next();
+                  f.miss = true; f.vx = Math.sign(f.x - below.x) * 220;
+                  env.fail();
                 }
               }
             } else {
@@ -196,18 +211,20 @@
     },
   };
 
-  // 4 · Cookie Oven: tap each cookie when it's golden brown
+  // 4 · Cookie Oven: take out the 4 cookies when they're golden.
+  // Tapping one too early or too late, or letting one burn = fail
   XM.games[4] = {
-    icon: '🍪',
+    icon: '🍪', time: 10,
     make(env) {
       const { ctx, art, rand } = env;
-      const cookies = [];
-      for (let i = 0; i < 6; i++) cookies.push({ bake: rand(-0.3, 0.1), rate: rand(0.2, 0.3), done: false, smoke: 0 });
+      // they get golden one after another (about every 1.1 s), in a random order on the tray
+      const order = [0, 1, 2, 3].sort(() => Math.random() - 0.5);
+      const cookies = order.map((k) => ({ bake: -0.1 - k * 0.36 + rand(-0.04, 0.04), rate: 0.33, done: false, smoke: 0 }));
       let got = 0, eaten = 0;
       const pos = (i) => {
-        const tw = Math.min(env.w * 0.86, env.u * 92), th = tw * 0.62;
+        const tw = Math.min(env.w * 0.8, env.u * 76), th = tw * 0.72;
         const x0 = env.w / 2 - tw / 2, y0 = env.h * 0.52 - th / 2;
-        return [x0 + tw * (0.2 + (i % 3) * 0.3), y0 + th * (0.32 + Math.floor(i / 3) * 0.42), tw, th, x0, y0];
+        return [x0 + tw * (0.28 + (i % 2) * 0.44), y0 + th * (0.3 + Math.floor(i / 2) * 0.44), tw, th, x0, y0];
       };
       const cat = env.hopper(() => [env.w * 0.84, env.h * 0.9], { size: () => env.u * 15 });
       return {
@@ -216,8 +233,8 @@
           for (const c of cookies) {
             if (c.done) continue;
             c.bake += c.rate * dt;
-            if (c.bake > 1.5) { c.bake = -0.2; c.smoke = 1; env.sfx.rattle(); }
-            c.smoke = Math.max(0, c.smoke - dt);
+            if (c.bake > 1.5 && !c.burnt) { c.burnt = true; c.smoke = 1; env.sfx.rattle(); env.fail(); }
+            c.smoke = Math.max(0, c.smoke - dt * 0.5);
           }
           env.progress(eaten, cookies.length);
         },
@@ -233,7 +250,7 @@
           cookies.forEach((c, i) => {
             if (c.eaten) return;
             const [x, y] = pos(i);
-            const r = th * 0.2;
+            const r = th * 0.18;
             if (c.bake > 0.8 && c.bake < 1.3) {
               const gl = ctx.createRadialGradient(x, y, 2, x, y, r * 1.8);
               gl.addColorStop(0, 'rgba(255,220,120,0.7)'); gl.addColorStop(1, 'rgba(255,220,120,0)');
@@ -252,7 +269,7 @@
             const c = cookies[i];
             if (c.done) continue;
             const [cx, cy] = pos(i);
-            if (Math.hypot(x - cx, y - cy) > env.u * 13) continue;
+            if (Math.hypot(x - cx, y - cy) > env.u * 12) continue;
             const good = c.bake >= 0.8 && c.bake <= 1.3;
             if (good) { c.done = true; got++; }
             const r = pos(i)[3] * 0.2;
@@ -262,9 +279,10 @@
                 c.eaten = true; eaten++;
                 env.sfx.pick(); env.sparkle(lx, ly, '#ffd27a'); env.text(lx, ly - 20, '😋');
                 if (eaten >= cookies.length) env.win();
-              } else if (c.bake < 0.8) {
-                env.text(lx, ly - 20, env.tr('xm.notYet'), '#ffe0b0', 0.9);
-              } else env.sfx.rattle();
+              } else {
+                env.text(lx, ly - 20, env.tr(c.bake < 0.8 ? 'xm.notYet' : 'xm.tooLate'), '#ffe0b0', 0.9);
+                env.fail();
+              }
             } });
             return;
           }
@@ -275,11 +293,11 @@
 
   // 5 · Snowball Fight: tap the snowmen peeking out from their forts
   XM.games[5] = {
-    icon: '⛄', snow: true,
+    icon: '⛄', snow: true, time: 8,
     make(env) {
       const { ctx, art, rand } = env;
-      const GOAL = 10;
-      let hits = 0, spawnT = 0.6;
+      const GOAL = 5;
+      let hits = 0, spawnT = 0.3;
       const forts = [0, 1, 2, 3, 4, 5].map(() => ({ up: 0, t: 0, life: 0, hit: 0 }));
       const balls = [];
       const fortPos = (i) => {
@@ -291,9 +309,9 @@
           spawnT -= dt;
           const active = forts.filter((f) => f.life > 0).length;
           if (spawnT <= 0 && active < 2) {
-            spawnT = rand(0.5, 0.9);
+            spawnT = rand(0.35, 0.6);
             const free = forts.filter((f) => f.life <= 0 && f.hit <= 0);
-            if (free.length) { const f = free[Math.floor(Math.random() * free.length)]; f.life = 1.6; f.t = 0; env.sfx.popup(); }
+            if (free.length) { const f = free[Math.floor(Math.random() * free.length)]; f.life = 1.4; f.t = 0; env.sfx.popup(); }
           }
           for (const f of forts) {
             if (f.life > 0) { f.t += dt; f.life -= dt; f.up = Math.min(1, f.t / 0.15) * Math.min(1, f.life / 0.15); }
@@ -353,18 +371,18 @@
     },
   };
 
-  // 6 · Jingle Bells: repeat the melody of the three bells (two rounds)
+  // 6 · Jingle Bells: repeat the 4-note melody; one wrong bell = fail
   XM.games[6] = {
-    icon: '🔔',
+    icon: '🔔', time: 9,
     make(env) {
       const { ctx, art } = env;
       const NOTES = [523, 659, 784];
       const COLORS = ['#e63946', '#ffc93c', '#2fb35a'];
-      const LENGTHS = [3, 4];
+      const LENGTHS = [4];
       let round = 0;
       let seq = [];
       let phase = 'wait';      // wait | show | input
-      let phaseT = 0.6;
+      let phaseT = 0.3;
       let showI = 0, inputI = 0;
       const swing = [0, 0, 0];
       const newSeq = () => { seq = []; for (let i = 0; i < LENGTHS[round]; i++) seq.push(Math.floor(Math.random() * 3)); };
@@ -379,10 +397,10 @@
           phaseT -= dt;
           if (phase === 'wait' && phaseT <= 0) { phase = 'show'; showI = 0; phaseT = 0.2; }
           if (phase === 'show' && phaseT <= 0) {
-            if (showI < seq.length) { ring(seq[showI]); showI++; phaseT = 0.65; }
+            if (showI < seq.length) { ring(seq[showI]); showI++; phaseT = 0.5; }
             else { phase = 'input'; inputI = 0; }
           }
-          env.info(phase === 'input' ? env.tr('xm.yourTurn') + ' · ' + (round + 1) + ' / ' + LENGTHS.length : env.tr('xm.listen'));
+          env.info(phase === 'input' ? env.tr('xm.yourTurn') + ' · ' + inputI + ' / ' + seq.length : phase === 'done' ? '' : env.tr('xm.listen'));
         },
         render() {
           art.room(ctx, env.w, env.h, env.t, 0.86);
@@ -411,11 +429,7 @@
             if (Math.hypot(x - bx, y - by) > Math.min(env.u * 16, env.w * 0.14)) continue;
             ring(i);
             cat.jumpTo(bx, by + Math.min(env.u * 20, env.w * 0.2) * 0.35, { body: true, wait: 0.05, dur: 0.22 });
-            if (i !== seq[inputI]) {
-              env.say(env.tr('xm.listenAgain'), '#ffb3c7'); env.shake(4);
-              phase = 'wait'; phaseT = 1.1;
-              return;
-            }
+            if (i !== seq[inputI]) { phase = 'done'; env.shake(4); env.fail(); return; }
             inputI++;
             if (inputI >= seq.length) {
               env.sparkle(env.w / 2, env.h * 0.4, '#ffe066');
