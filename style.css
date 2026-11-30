@@ -1222,13 +1222,23 @@ h2 { font-size: 32px; margin-bottom: 8px; }
   background: radial-gradient(circle at 50% 45%, #fff3c4, #f3c463 45%, #a8661c 100%);
   box-shadow: inset 0 0 14px rgba(80, 30, 0, 0.6);
 }
-.xm-word {
+.xm-word, .xm-backnum {
   font-family: "Mountains of Christmas", "Fredoka", sans-serif; font-weight: 700; color: #7a1020;
-  font-size: 20px; white-space: nowrap;
-  line-height: 1; text-align: center; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
-  opacity: 0; transition: opacity 0.4s ease 0.35s;
+  white-space: nowrap; line-height: 1; text-align: center; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+  opacity: 0; transition: opacity 0.3s ease;
 }
-.xm-door.open .xm-word { opacity: 1; }
+.xm-word { font-size: 20px; max-width: 100%; overflow: hidden; }
+.xm-backnum { position: absolute; font-size: min(8.5vw, 38px); }
+.xm-door.open .xm-word { opacity: 1; transition-delay: 0.35s; }
+.xm-door.open.show-num .xm-word { opacity: 0; transition-delay: 0s; }
+.xm-door.open.show-num .xm-backnum { opacity: 1; }
+.xm-replay {
+  position: absolute; right: 3px; bottom: 2px; width: 20px; height: 20px; border-radius: 50%;
+  display: none; align-items: center; justify-content: center;
+  font-size: 13px; line-height: 1; color: #7a1020; background: rgba(255, 255, 255, 0.55);
+}
+.xm-door.open .xm-replay { display: flex; }
+@media (orientation: landscape) { .xm-backnum { font-size: min(5.5vh, 34px); } }
 .xm-door-front {
   position: absolute; inset: 0; border-radius: 12px; overflow: hidden;
   transform-origin: left center; transition: transform 0.95s cubic-bezier(.35, 1.35, .5, 1);

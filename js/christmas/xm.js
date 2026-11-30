@@ -628,17 +628,21 @@
         b.className = 'xm-door style-' + (d === 24 ? 'gold24' : DOOR_STYLES[(d * 7 + i) % DOOR_STYLES.length]);
         b.dataset.day = d;
         b.innerHTML =
-          '<span class="xm-door-back"><span class="xm-word"></span></span>' +
+          '<span class="xm-door-back"><span class="xm-word"></span><span class="xm-backnum">' + d + '</span>' +
+          '<span class="xm-replay" title="Play again">↻</span></span>' +
           '<span class="xm-door-front"><span class="xm-snowcap"></span><span class="xm-num">' + d + '</span>' +
           '<span class="xm-deco">' + DECOR[(d * 5) % DECOR.length] + '</span><span class="xm-knob"></span></span>';
         const word = XM.WORDS[d - 1];
         const w = b.querySelector('.xm-word');
         w.textContent = word;
         w.style.setProperty('--len', String(word.length));
-        b.addEventListener('click', () => onDoor(d, b));
+        b.addEventListener('click', (e) => onDoor(d, b, e));
         box.appendChild(b);
       });
       built = true;
+      // re-fit the words whenever the doors change size (e.g. when the calendar becomes visible)
+      if (window.ResizeObserver) new ResizeObserver(() => fitWords()).observe(box);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitWords);
     }
 
     function refresh() {
@@ -658,6 +662,7 @@
       });
       $('player-xm').textContent = count + ' / 24';
       fitWords();
+      requestAnimationFrame(fitWords);
       if (reveal) {
         const d = reveal;
         reveal = 0;
@@ -674,25 +679,30 @@
       }
     }
 
-    // shrink each word so it fits on one line inside its door
+    // shrink each word so it fits on one line inside its door (with a little margin)
     function fitWords() {
       document.querySelectorAll('.xm-door').forEach((b) => {
         const w = b.querySelector('.xm-word');
-        const avail = b.clientWidth - 10;
+        const avail = b.clientWidth - 16;
         if (avail <= 0) return;
-        w.style.fontSize = '';
         const base = Math.min(26, b.clientHeight * 0.32);
         w.style.fontSize = base + 'px';
         const need = w.scrollWidth;
-        if (need > avail) w.style.fontSize = Math.max(8, base * avail / need) + 'px';
+        if (need > avail) w.style.fontSize = Math.max(7, Math.floor(base * avail / need * 10) / 10) + 'px';
       });
     }
     window.addEventListener('resize', () => { if (built) setTimeout(fitWords, 60); });
 
-    function onDoor(d, el) {
+    function onDoor(d, el, e) {
       api.plop(el);
       const left = XM.daysLeft(d);
       const isOpen = !!opened()[d];
+      // an open door flips between its word and its number; the small arrow replays the game
+      if (isOpen && el.classList.contains('open')) {
+        if (e && e.target.closest('.xm-replay')) { openModal(d, true); return; }
+        el.classList.toggle('show-num');
+        return;
+      }
       if (left > 0 && !isMaster() && !isOpen) {
         el.classList.remove('nope'); void el.offsetWidth; el.classList.add('nope');
         api.floatText(el, left === 1 ? tr('xm.dayLeft') : tr('xm.daysLeft', { n: left }));
