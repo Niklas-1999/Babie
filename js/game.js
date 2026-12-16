@@ -3267,19 +3267,21 @@
   }
 
   let pending = null;   // what to start once a cat is picked
+  // only the cat picker's own cards: the Advent door card reuses .cat-card for its buttons (data-xmcat)
+  const CAT_CARDS = '#cats .cat-card[data-cat]';
   function pickCat(p) {
     pending = p;
     $('cats-eyebrow').textContent = p.mode === 'story' ? tr('story.title')
       : p.mode === 'hw' ? tr('hw.' + p.game)
       : tr(p.level === 'sv' ? 'level.sv.name' : 'level.' + p.level + '.name');
-    document.querySelectorAll('.cat-card').forEach((el) => {
+    document.querySelectorAll(CAT_CARDS).forEach((el) => {
       el.querySelector('img').src = catImage(el.dataset.cat, 'sitting', p.mode === 'hw');
     });
     const story = Profile.get('story', {});
     for (const key of Object.keys(CATS)) {
       $('cat-progress-' + key).textContent = p.mode === 'story' ? Math.min(story[key] || 0, STORY_LEVELS.length) + ' / ' + STORY_LEVELS.length : '';
     }
-    document.querySelectorAll('.cat-card').forEach((el) => el.classList.toggle('selected', el.dataset.cat === game.catKey));
+    document.querySelectorAll(CAT_CARDS).forEach((el) => el.classList.toggle('selected', el.dataset.cat === game.catKey));
     showScreen('cats');
   }
 
@@ -3289,7 +3291,7 @@
   $('sv-card').addEventListener('click', () => { plop(); pickCat({ mode: 'mini', level: 'sv' }); });
   $('btn-levels-back').addEventListener('click', goHub);
 
-  document.querySelectorAll('.cat-card').forEach((el) => {
+  document.querySelectorAll(CAT_CARDS).forEach((el) => {
     el.addEventListener('click', () => {
       if (!pending) return;
       plop(el);
